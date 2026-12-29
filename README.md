@@ -6,9 +6,22 @@
 
 ## 安装与启动
 
-WindowWheel v1.2.2 是免安装工具，依赖 Windows 自带的 .NET Framework 4.x。运行时只需要 `WindowWheel.exe`，无需联网或安装 Python、NuGet。
+从 [GitHub Releases 的 v1.2.2 页面](https://github.com/A29415/WindowWheel/releases/tag/v1.2.2) 展开 **Assets**，按需要选择一个文件。安装版和免安装版使用同一个程序，都依赖 Windows 自带的 .NET Framework 4.x，运行时无需联网。
 
-### 已有 EXE 或压缩包
+| 文件 | 适合的场景 |
+| --- | --- |
+| [WindowWheel-Setup.exe](https://github.com/A29415/WindowWheel/releases/download/v1.2.2/WindowWheel-Setup.exe) | 安装到当前用户账户，需要开始菜单、桌面快捷方式或登录自启 |
+| [WindowWheel.exe](https://github.com/A29415/WindowWheel/releases/download/v1.2.2/WindowWheel.exe) | 直接运行，适合随身携带 |
+| [WindowWheel-v1.2.2.zip](https://github.com/A29415/WindowWheel/releases/download/v1.2.2/WindowWheel-v1.2.2.zip) | 免安装版附离线图文说明，解压后可打开 `README.html` |
+
+### 安装版
+
+1. 如果已经在用免安装版，先右键单击系统托盘的蓝色圆环，选择 **退出窗口轮盘**。
+2. 双击 `WindowWheel-Setup.exe`。向导默认勾选 **创建桌面快捷方式**。如需开机后自动运行，勾选 **登录 Windows 时自动启动**，该选项默认关闭。
+3. 单击 **安装**。程序安装到 `%LOCALAPPDATA%\Programs\WindowWheel`，并添加开始菜单快捷方式。
+4. 保持勾选 **启动 WindowWheel**，单击 **完成**。按 **Ctrl + 鼠标右键** 试用轮盘。
+
+### 免安装版
 
 1. 如果拿到的是 ZIP，先将它解压到本地文件夹。已有单独的 `WindowWheel.exe` 可以直接使用。
 2. 双击 `WindowWheel.exe`。程序启动后常驻任务栏右侧的系统托盘，默认不随系统启动。
@@ -62,8 +75,9 @@ if ($LASTEXITCODE -eq 0) { .\WindowWheel.exe }
 ## 退出、更新与卸载
 
 - **退出程序**　右键单击系统托盘的蓝色圆环，选择 **退出窗口轮盘**。按 `Esc` 只会收起轮盘。
-- **更新**　先退出程序，再替换 `WindowWheel.exe` 并重新启动。
-- **卸载**　退出程序后删除免安装版的 `WindowWheel.exe` 即可。
+- **更新安装版或修改自启**　先退出程序，再运行安装向导。重装会保留上次选项，可重新勾选或取消登录自启。
+- **卸载安装版**　先退出程序，在 Windows 的 **设置 → 应用** 中找到 **WindowWheel 窗口轮盘**，单击 **卸载**。
+- **更新或移除免安装版**　退出后替换或删除 `WindowWheel.exe` 即可。
 
 ## 预览与隐私
 
@@ -72,6 +86,10 @@ if ($LASTEXITCODE -eq 0) { .\WindowWheel.exe }
 ## 开发与验证
 
 在仓库根目录运行 `.\build.cmd --stage` 可只生成 `build\WindowWheel.exe`，保留根目录中正在运行的版本。
+
+构建安装包需要 NSIS 3（已用 3.13 验证）。将 `makensis.exe` 所在目录加入 PATH，或将环境变量 `MAKENSIS` 设为该文件的完整路径。运行 `.\build-setup.cmd` 编译源码并生成 `dist\WindowWheel-Setup.exe`。如需封装根目录中已验证的 EXE，运行 `.\build-setup.cmd --portable`。
+
+在没有安装过 WindowWheel 的测试账户运行 `.\tests\setup.ps1` 可验证安装、自启、快捷方式及卸载。使用 `--portable` 打包时，测试命令为 `.\tests\setup.ps1 -Portable`。测试会临时安装程序、切换自启选项并卸载，遇到同名文件或已有安装记录会停止。
 
 退出根目录的程序后，运行 `.\tests\run.cmd` 重新构建并检查布局、分页、点击区域、多屏缩放和按键顺序。示例图会写入 `build/`。以下桌面测试需要手动执行。
 
