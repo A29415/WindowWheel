@@ -1,0 +1,8 @@
+/build/
+/dist/
+/WindowWheel.exe
+/.vs/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini
