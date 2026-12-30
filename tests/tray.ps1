@@ -1,3 +1,4 @@
+param([switch] $Desktop)
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
@@ -29,6 +30,20 @@ try {
         & $qq $test
         if ($LASTEXITCODE -ne 0) { throw "Failed tray fixture $test ($LASTEXITCODE)" }
         Write-Host "Passed tray fixture $test"
+    }
+    $cases = @('window', 'link', 'min', 'multiple', 'tray', 'blocked', 'timeout', 'fallback', 'args')
+    if ($Desktop) { $cases += @('notify', 'ambiguous') }
+    foreach ($test in $cases) {
+        $sample = (New-Item -ItemType Directory -Path (Join-Path $dir $test)).FullName
+        $player = Join-Path $sample 'FixturePlayer.exe'
+        Copy-Item -LiteralPath $exe -Destination $player
+        $link = $shell.CreateShortcut((Join-Path $sample ($test + '.lnk')))
+        $link.TargetPath = $player
+        if ($test -eq 'args') { $link.Arguments = '--sample "workspace with spaces"' }
+        $link.Save()
+        & $player "generic-$test"
+        if ($LASTEXITCODE -ne 0) { throw "Failed generic fixture $test ($LASTEXITCODE)" }
+        Write-Host "Passed generic fixture $test"
     }
 } finally {
     Pop-Location

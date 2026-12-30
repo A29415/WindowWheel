@@ -62,12 +62,13 @@ internal static class QqWindowFixture
             bool dismissed = false;
             string warning = null;
             int calls = 0;
-            bool ok = new AppShortcut(path).Launch(() => dismissed = true, s => warning = s, owner => {
+            bool ok = new AppShortcut(path).Launch(() => dismissed = true, s => warning = s, (client, owners, target) => {
                 uint pid;
                 Native.GetWindowThreadProcessId(window, out pid);
-                if (!dismissed || owner != pid || ++calls > 1 || missingIcon) return false;
+                if (client != ShortcutActivation.Client.QQ || !dismissed || !owners.Contains(pid) || ++calls > 1 || missingIcon)
+                    return TrayActivation.Outcome.Unavailable;
                 resumed = true;
-                return Native.ShowWindowAsync(window, 5);
+                return Native.ShowWindowAsync(window, 5) ? TrayActivation.Outcome.Invoked : TrayActivation.Outcome.Unavailable;
             });
             bool visible = Native.IsWindowVisible(window);
             if (missingIcon) return !ok && !visible && calls == 1 && warning != null ? 0 : 1;

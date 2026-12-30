@@ -27,19 +27,22 @@ namespace WindowWheel
             Name = String.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(FilePath) : name.Trim();
         }
 
-        internal bool Launch(Action dismiss = null, Action<string> warning = null, Func<uint, bool> openTray = null)
+        internal bool Launch(Action dismiss = null, Action<string> warning = null, TrayActivation.Invoker openTray = null)
         {
             if (!File.Exists(FilePath)) return false;
-            var existing = MessengerWindows.TryRestore(FilePath, dismiss, openTray);
-            if (existing == MessengerWindows.Result.Restored) return true;
-            if (existing == MessengerWindows.Result.Background)
+            var existing = ShortcutActivation.TryRestore(FilePath, delegate {
+                if (dismiss != null) dismiss();
+                dismiss = null;
+            }, openTray);
+            if (existing == ShortcutActivation.Result.Restored) return true;
+            if (existing == ShortcutActivation.Result.Background)
             {
                 if (warning != null) warning("「" + Name + "」窗口已显示，请在任务栏中切换到它。");
                 return true;
             }
-            if (existing == MessengerWindows.Result.Unavailable)
+            if (existing == ShortcutActivation.Result.Unavailable)
             {
-                if (warning != null) warning("「" + Name + "」已在运行，暂时无法唤回主窗口。请从系统托盘打开。");
+                if (warning != null) warning("「" + Name + "」已在运行，暂时无法唤回主窗口。请查看任务栏或系统托盘。");
                 return false;
             }
 

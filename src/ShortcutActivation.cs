@@ -10,12 +10,12 @@ using System.Threading;
 
 namespace WindowWheel
 {
-    // Tray clients can keep their real main window hidden for hours. Enumerate it
-    // separately so ordinary window mode still lists only visible task windows.
-    internal static class MessengerWindows
+    // Only plain application launches can be replaced by activating a window.
+    // File, URL and command shortcuts must keep the original shell semantics.
+    internal static class ShortcutActivation
     {
         internal enum Client { Other, WeChat, QQ, WeCom }
-        internal enum Result { NotRunning, Restored, Background, Unavailable }
+        internal enum Result { LaunchOriginal, Restored, Background, Unavailable }
 
         [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
         private class ShellLink { }
@@ -25,6 +25,24 @@ namespace WindowWheel
         {
             [PreserveSig] int GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path,
                 int capacity, IntPtr findData, uint flags);
+            // IShellLinkW vtable order through GetArguments.
+            [PreserveSig] int GetIDList(out IntPtr list);
+            [PreserveSig] int SetIDList(IntPtr list);
+            [PreserveSig] int GetDescription(IntPtr text, int capacity);
+            [PreserveSig] int SetDescription(IntPtr text);
+            [PreserveSig] int GetWorkingDirectory(IntPtr text, int capacity);
+            [PreserveSig] int SetWorkingDirectory(IntPtr text);
+            [PreserveSig] int GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder arguments,
+                int capacity);
+        }
+
+        internal static bool CanReuse(string path, string arguments)
+        {
+            if (String.IsNullOrEmpty(path) || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return false;
+            if (String.IsNullOrWhiteSpace(arguments)) return true;
+            // These two Weixin shortcuts only identify the launch source.
+            string args = arguments.Trim();
+            return Identify(path) == Client.WeChat && (args == "--scene=desktop" || args == "--scene=startmenu");
         }
 
         internal static string Target(string file)
@@ -37,7 +55,10 @@ namespace WindowWheel
                 link = new ShellLink();
                 ((IPersistFile)link).Load(file, 0);
                 var path = new StringBuilder(32768);
-                if (((IShellLinkW)link).GetPath(path, path.Capacity, IntPtr.Zero, 0) == 0)
+                var args = new StringBuilder(32768);
+                var shortcut = (IShellLinkW)link;
+                if (shortcut.GetPath(path, path.Capacity, IntPtr.Zero, 0) == 0 &&
+                    shortcut.GetArguments(args, args.Capacity) == 0 && CanReuse(path.ToString(), args.ToString()))
                     return path.ToString();
             }
             catch (COMException) { }
@@ -83,16 +104,16 @@ namespace WindowWheel
             finally { CloseHandle(process); }
         }
 
-        private static bool SamePath(string a, string b)
+        internal static bool IsTarget(uint pid, string target)
         {
-            return String.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            return String.Equals(ImagePath((int)pid), target, StringComparison.OrdinalIgnoreCase);
         }
 
-        internal static Result TryRestore(string file, Action dismiss = null, Func<uint, bool> openTray = null)
+        internal static Result TryRestore(string file, Action dismiss = null, TrayActivation.Invoker openTray = null)
         {
             string target = Target(file);
+            if (String.IsNullOrEmpty(target)) return Result.LaunchOriginal;
             Client client = Identify(target);
-            if (client == Client.Other) return Result.NotRunning;
 
             var ids = new HashSet<uint>();
             bool inaccessible = false;
@@ -106,49 +127,59 @@ namespace WindowWheel
                     if (process.SessionId != session || process.HasExited) continue;
                     string path = ImagePath(process.Id);
                     if (path == null) inaccessible = true;
-                    else if (SamePath(path, target)) ids.Add((uint)process.Id);
+                    else if (String.Equals(path, target, StringComparison.OrdinalIgnoreCase)) ids.Add((uint)process.Id);
                 }
                 catch (InvalidOperationException) { } // Exited while enumerating.
                 catch (Win32Exception) { inaccessible = true; }
             }
-            if (ids.Count == 0) return inaccessible ? Result.Unavailable : Result.NotRunning;
+            if (ids.Count == 0) return inaccessible && client != Client.Other ? Result.Unavailable : Result.LaunchOriginal;
 
             IntPtr best = FindMainWindow(client, ids);
-            uint owner;
-            if (best == IntPtr.Zero || Native.GetWindowThreadProcessId(best, out owner) == 0 ||
-                !ids.Contains(owner) || !SamePath(ImagePath((int)owner), target) || Native.IsHungAppWindow(best))
-                return Result.Unavailable;
-            if (!Native.IsWindowVisible(best) && (client == Client.WeChat || client == Client.QQ))
+            uint owner = 0;
+            if (best != IntPtr.Zero)
+            {
+                if (Native.GetWindowThreadProcessId(best, out owner) == 0 ||
+                    !ids.Contains(owner) || !IsTarget(owner, target) || Native.IsHungAppWindow(best))
+                    return Result.Unavailable;
+                if (Native.IsWindowVisible(best)) return Restore(best);
+            }
+
+            // Only the app itself can resume a suspended UI. Never SW_SHOW an
+            // arbitrary hidden window, including helper windows of other processes.
+            if (dismiss != null) dismiss();
+            var candidates = owner == 0 ? ids : new HashSet<uint> { owner };
+            var action = (openTray ?? TrayActivation.Invoke)(client, candidates, target);
+            if (action == TrayActivation.Outcome.Invoked)
+                return FocusFromTray(client, candidates, best, target);
+
+            // Preserve the tested direct restore path for classic clients only.
+            if (best != IntPtr.Zero && client != Client.Other)
             {
                 var cls = new StringBuilder(128);
                 Native.GetClassName(best, cls, cls.Capacity);
-                bool needsTray = client == Client.QQ ? cls.ToString() == "Chrome_WidgetWin_1" :
-                    cls.ToString() != "WeChatMainWndForPC";
-                if (needsTray)
-                {
-                    // SW_SHOW can expose the frame without resuming the client's controls.
-                    if (dismiss != null) dismiss();
-                    bool invoked = openTray != null ? openTray(owner) : MessengerTray.TryInvoke(client, owner);
-                    return invoked ? FocusFromTray(client, owner, best) : Result.Unavailable;
-                }
+                if (action == TrayActivation.Outcome.Missing &&
+                    (cls.ToString() == "WeChatMainWndForPC" || cls.ToString() == "TXGuiFoundation" ||
+                     cls.ToString() == "WeWorkWindow")) return Restore(best);
+                return Result.Unavailable;
             }
-            return Restore(best);
+            // A messenger that is starting up or signing in may temporarily have
+            // no main window. Do not send a second login request in this case.
+            return client == Client.Other && action == TrayActivation.Outcome.Missing ?
+                Result.LaunchOriginal : Result.Unavailable;
         }
 
-        private static Result FocusFromTray(Client client, uint owner, IntPtr window)
+        private static Result FocusFromTray(Client client, HashSet<uint> ids, IntPtr window, string target)
         {
-            var process = new HashSet<uint> { owner };
             for (int i = 0; i <= 40; i++)
             {
                 if (i > 0) Thread.Sleep(15);
-                // QQ preloads several windows with identical titles. Follow the
-                // window the client actually showed rather than forcing one open.
-                if (client == Client.QQ && !Native.IsWindowVisible(window) && i % 4 == 0)
-                    window = FindMainWindow(client, process);
+                // A tray click may create a new window or reveal a preloaded one.
+                if (i % 4 == 0 && !Native.IsWindowVisible(window))
+                    window = FindMainWindow(client, ids);
                 if (window == IntPtr.Zero || !Native.IsWindowVisible(window) || Native.IsIconic(window)) continue;
                 uint pid;
-                if (Native.GetWindowThreadProcessId(window, out pid) == 0 || pid != owner ||
-                    Native.IsHungAppWindow(window)) return Result.Unavailable;
+                if (Native.GetWindowThreadProcessId(window, out pid) == 0 || !ids.Contains(pid) ||
+                    !IsTarget(pid, target) || Native.IsHungAppWindow(window)) return Result.Unavailable;
                 return Focus(window);
             }
             return Result.Unavailable;
@@ -162,7 +193,17 @@ namespace WindowWheel
             Native.EnumWindows(delegate(IntPtr window, IntPtr unused) {
                 uint pid;
                 Native.GetWindowThreadProcessId(window, out pid);
-                if (!ids.Contains(pid) || Native.GetWindow(window, 4) != IntPtr.Zero) return true;
+                if (!ids.Contains(pid)) return true;
+                if (client == Client.Other)
+                {
+                    if (WindowEntry.TaskTitle(window, buffer) == null) return true;
+                    // EnumWindows visits the frontmost window first. Prefer an
+                    // unminimized window. A hung window must not cause a relaunch.
+                    int priority = Native.IsHungAppWindow(window) ? 1 : Native.IsIconic(window) ? 2 : 3;
+                    if (priority > highest) { highest = priority; best = window; }
+                    return highest < 3;
+                }
+                if (Native.GetWindow(window, 4) != IntPtr.Zero) return true;
                 int ex = Native.GetWindowLong(window, Native.GWL_EXSTYLE);
                 if ((ex & (Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE)) != 0) return true;
                 int cloaked;

@@ -70,31 +70,37 @@ namespace WindowWheel
         internal WindowEntry(AppShortcut shortcut) : this(IntPtr.Zero, 0, shortcut.Name, false)
         { Shortcut = shortcut; }
 
+        // Shared by window mode and shortcut activation. Only consider user-facing
+        // windows, never tray message hosts, tooltips or another desktop.
+        internal static string TaskTitle(IntPtr h, StringBuilder text)
+        {
+            if (!Native.IsWindowVisible(h) || h == Native.GetShellWindow()) return null;
+            int style = Native.GetWindowLong(h, Native.GWL_EXSTYLE);
+            bool app = (style & Native.WS_EX_APPWINDOW) != 0;
+            if ((style & Native.WS_EX_TOOLWINDOW) != 0 ||
+                (!app && ((style & Native.WS_EX_NOACTIVATE) != 0 || Native.GetWindow(h, 4) != IntPtr.Zero))) return null;
+            int cloaked;
+            if (Native.DwmGetWindowAttribute(h, 14, out cloaked, sizeof(int)) == 0 && cloaked != 0) return null;
+            Native.GetClassName(h, text, text.Capacity);
+            string type = text.ToString();
+            if (type == "Progman" || type == "WorkerW" || type == "Shell_TrayWnd" ||
+                type == "Shell_SecondaryTrayWnd" || type == "Windows.UI.Core.CoreWindow") return null;
+            while (Native.GetWindowText(h, text, text.Capacity) == text.Capacity-1 && text.Capacity < 32768)
+                text.EnsureCapacity(Math.Min(32768,text.Capacity*2));
+            string title = text.ToString().Trim();
+            if (title.Length == 0 && !app) return null;
+            return title.Length == 0 ? type : title;
+        }
+
         internal static List<WindowEntry> Collect(uint excludePid)
         {
             var result = new List<WindowEntry>();
             var text = new StringBuilder(1024);
-            IntPtr shell = Native.GetShellWindow();
             Native.EnumWindows(delegate(IntPtr h, IntPtr unused) {
                 uint pid;
-                if (h == shell || !Native.IsWindowVisible(h) ||
-                    Native.GetWindowThreadProcessId(h, out pid) == 0 || pid == excludePid) return true;
-                int style = Native.GetWindowLong(h, Native.GWL_EXSTYLE);
-                bool app = (style & Native.WS_EX_APPWINDOW) != 0;
-                if ((style & Native.WS_EX_TOOLWINDOW) != 0 ||
-                    (!app && ((style & Native.WS_EX_NOACTIVATE) != 0 || Native.GetWindow(h, 4) != IntPtr.Zero))) return true;
-                int cloaked;
-                if (Native.DwmGetWindowAttribute(h, 14, out cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
-                Native.GetClassName(h, text, text.Capacity);
-                string type = text.ToString();
-                if (type == "Progman" || type == "WorkerW" || type == "Shell_TrayWnd" ||
-                    type == "Shell_SecondaryTrayWnd" || type == "Windows.UI.Core.CoreWindow") return true;
-                // A long file path can exceed the initial buffer. Keep its suffix for the hover tip.
-                while (Native.GetWindowText(h, text, text.Capacity) == text.Capacity-1 && text.Capacity < 32768)
-                    text.EnsureCapacity(Math.Min(32768,text.Capacity*2));
-                string title = text.ToString().Trim();
-                if (title.Length == 0 && !app) return true;
-                result.Add(new WindowEntry(h, pid, title.Length == 0 ? type : title, Native.IsIconic(h)));
+                if (Native.GetWindowThreadProcessId(h, out pid) == 0 || pid == excludePid) return true;
+                string title = TaskTitle(h, text);
+                if (title != null) result.Add(new WindowEntry(h, pid, title, Native.IsIconic(h)));
                 return true;
             }, IntPtr.Zero);
             return result;

@@ -10,33 +10,41 @@ internal static partial class Checks
 {
     static void SettingsChecks()
     {
-        Verify(MessengerWindows.Identify(@"C:\A\Weixin.exe") == MessengerWindows.Client.WeChat &&
-               MessengerWindows.Identify(@"C:\A\WECHAT.EXE") == MessengerWindows.Client.WeChat &&
-               MessengerWindows.Identify(@"C:\B\qq.exe") == MessengerWindows.Client.QQ &&
-               MessengerWindows.Identify(@"C:\C\WXWork.exe") == MessengerWindows.Client.WeCom, "known messenger targets");
-        Verify(MessengerWindows.Identify("WeChatAppEx.exe") == MessengerWindows.Client.Other &&
-               MessengerWindows.Identify("浏览器.exe") == MessengerWindows.Client.Other, "ignore helpers and other programs");
-        var wx = MessengerWindows.Client.WeChat;
-        Verify(MessengerTray.IsIconName(wx, "微信") && MessengerTray.IsIconName(wx, "WeChat (2)") &&
-            MessengerTray.IsIconName(wx, "Weixin") && MessengerTray.IsIconName(wx, "微信（3）"), "WeChat tray names");
-        Verify(!MessengerTray.IsIconName(wx, "企业微信") && !MessengerTray.IsIconName(wx, "微信开发者工具") &&
-            !MessengerTray.IsIconName(wx, "WeChat Work") && !MessengerTray.IsIconName(wx, "显示隐藏的图标") &&
-            !MessengerTray.IsIconName(wx, null), "reject unrelated tray buttons");
-        var qq = MessengerWindows.Client.QQ;
-        Verify(MessengerTray.IsIconName(qq, "QQ: example") && MessengerTray.IsIconName(qq, "QQ") &&
-            MessengerTray.IsIconName(qq, "腾讯QQ（1）"), "QQ tray names");
-        Verify(!MessengerTray.IsIconName(qq, "QQ音乐") && !MessengerTray.IsIconName(qq, "QQ浏览器") &&
-            !MessengerTray.IsIconName(qq, "微信") && !MessengerTray.IsIconName(wx, "QQ"), "match only the requested client");
-        Verify(MessengerWindows.Rank(wx,"Qt51514QWindowIcon","微信",859,616,0x40000,false)>0, "Weixin tray window");
-        Verify(MessengerWindows.Rank(wx,"WeChatMainWndForPC","",160,28,0,true)>0, "classic WeChat");
-        Verify(MessengerWindows.Rank(wx,"Qt51514QWindowIcon","Weixin",176,199,0x40000,false)==0 &&
-               MessengerWindows.Rank(wx,"WeChatLoginWndForPC","微信",600,800,0x40000,false)==0 &&
-               MessengerWindows.Rank(wx,"Qt51514WxTrayIconMessageWindowClass","",1440,759,0,false)==0, "skip login and helper windows");
-        Verify(MessengerWindows.Rank(MessengerWindows.Client.WeCom,"WeWorkWindow","企业微信",1126,760,0,false)>0 &&
-               MessengerWindows.Rank(MessengerWindows.Client.WeCom,"BrowserWindow","",600,720,0,false)==0, "WeCom main window only");
-        Verify(MessengerWindows.Rank(MessengerWindows.Client.QQ,"Chrome_WidgetWin_1","QQ",953,614,0,false)>0 &&
-               MessengerWindows.Rank(MessengerWindows.Client.QQ,"Chrome_WidgetWin_1","QQ",72,59,0,false)==0 &&
-               MessengerWindows.Rank(MessengerWindows.Client.QQ,"Chrome_WidgetWin_1","QQ",160,28,0,true)>0, "QQ normal, auxiliary and minimized");
+        Verify(ShortcutActivation.Identify(@"C:\A\Weixin.exe") == ShortcutActivation.Client.WeChat &&
+               ShortcutActivation.Identify(@"C:\A\WECHAT.EXE") == ShortcutActivation.Client.WeChat &&
+               ShortcutActivation.Identify(@"C:\B\qq.exe") == ShortcutActivation.Client.QQ &&
+               ShortcutActivation.Identify(@"C:\C\WXWork.exe") == ShortcutActivation.Client.WeCom, "known messenger targets");
+        Verify(ShortcutActivation.Identify("WeChatAppEx.exe") == ShortcutActivation.Client.Other &&
+               ShortcutActivation.Identify("浏览器.exe") == ShortcutActivation.Client.Other, "generic handling for other programs");
+        var wx = ShortcutActivation.Client.WeChat;
+        Verify(ShortcutActivation.CanReuse(@"C:\app.exe", "") &&
+            ShortcutActivation.CanReuse(@"C:\Weixin.exe", "--scene=desktop") &&
+            ShortcutActivation.CanReuse(@"C:\Weixin.exe", "--scene=startmenu"), "ordinary shortcut and Weixin sources");
+        Verify(!ShortcutActivation.CanReuse(@"C:\app.exe", "--scene=desktop") &&
+            !ShortcutActivation.CanReuse(@"C:\Weixin.exe", "--scene=desktop --other") &&
+            !ShortcutActivation.CanReuse(@"C:\app.exe", "https://example.com") &&
+            !ShortcutActivation.CanReuse(@"C:\app.exe", @"""D:\A B\file.txt""") &&
+            !ShortcutActivation.CanReuse(@"C:\file.txt", ""), "preserve explicit actions and non-application links");
+        Verify(TrayActivation.IsIconName(wx, "微信") && TrayActivation.IsIconName(wx, "WeChat (2)") &&
+            TrayActivation.IsIconName(wx, "Weixin") && TrayActivation.IsIconName(wx, "微信（3）"), "WeChat tray names");
+        Verify(!TrayActivation.IsIconName(wx, "企业微信") && !TrayActivation.IsIconName(wx, "微信开发者工具") &&
+            !TrayActivation.IsIconName(wx, "WeChat Work") && !TrayActivation.IsIconName(wx, "显示隐藏的图标") &&
+            !TrayActivation.IsIconName(wx, null), "reject unrelated tray buttons");
+        var qq = ShortcutActivation.Client.QQ;
+        Verify(TrayActivation.IsIconName(qq, "QQ: example") && TrayActivation.IsIconName(qq, "QQ") &&
+            TrayActivation.IsIconName(qq, "腾讯QQ（1）"), "QQ tray names");
+        Verify(!TrayActivation.IsIconName(qq, "QQ音乐") && !TrayActivation.IsIconName(qq, "QQ浏览器") &&
+            !TrayActivation.IsIconName(qq, "微信") && !TrayActivation.IsIconName(wx, "QQ"), "match only the requested client");
+        Verify(ShortcutActivation.Rank(wx,"Qt51514QWindowIcon","微信",859,616,0x40000,false)>0, "Weixin tray window");
+        Verify(ShortcutActivation.Rank(wx,"WeChatMainWndForPC","",160,28,0,true)>0, "classic WeChat");
+        Verify(ShortcutActivation.Rank(wx,"Qt51514QWindowIcon","Weixin",176,199,0x40000,false)==0 &&
+               ShortcutActivation.Rank(wx,"WeChatLoginWndForPC","微信",600,800,0x40000,false)==0 &&
+               ShortcutActivation.Rank(wx,"Qt51514WxTrayIconMessageWindowClass","",1440,759,0,false)==0, "skip login and helper windows");
+        Verify(ShortcutActivation.Rank(ShortcutActivation.Client.WeCom,"WeWorkWindow","企业微信",1126,760,0,false)>0 &&
+               ShortcutActivation.Rank(ShortcutActivation.Client.WeCom,"BrowserWindow","",600,720,0,false)==0, "WeCom main window only");
+        Verify(ShortcutActivation.Rank(ShortcutActivation.Client.QQ,"Chrome_WidgetWin_1","QQ",953,614,0,false)>0 &&
+               ShortcutActivation.Rank(ShortcutActivation.Client.QQ,"Chrome_WidgetWin_1","QQ",72,59,0,false)==0 &&
+               ShortcutActivation.Rank(ShortcutActivation.Client.QQ,"Chrome_WidgetWin_1","QQ",160,28,0,true)>0, "QQ normal, auxiliary and minimized");
         var area = new Rectangle(-1400, 0, 1400, 720);
         var sample = new WheelLayout(9, 0, Point.Empty, area, 96, new RingOptions(6,10));
         Verify(sample.InnerCount == 6 && sample.Count - sample.InnerCount == 3, "fill 6 before entering outer ring");

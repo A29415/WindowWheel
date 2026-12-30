@@ -18,11 +18,13 @@ internal static class TrayWindowFixture
     {
         string dir = AppDomain.CurrentDomain.BaseDirectory;
         string marker = Path.Combine(dir, "started.txt");
-        if (args.Length == 0)
+        if (args.Length == 0 || args[0] == "--sample")
         {
-            File.WriteAllText(marker, "started");
+            File.WriteAllText(marker, args.Length == 0 ? "started" : args[1]);
             return 0;
         }
+        if (args[0].StartsWith("generic-"))
+            return GenericWindowFixture.Run(args[0].Substring(8), dir);
 
         if (args[0] == "first")
         {
@@ -47,7 +49,7 @@ internal static class TrayWindowFixture
         {
             // The client is running but has no suitable window.
             bool ok = shortcut.Launch(beforeStart, message => warning = message);
-            return !ok && !dismissed && !String.IsNullOrEmpty(warning) && !File.Exists(marker) ? 0 : 1;
+            return !ok && !String.IsNullOrEmpty(warning) && !File.Exists(marker) ? 0 : 1;
         }
 
         IntPtr hwnd = IntPtr.Zero, button = IntPtr.Zero;
@@ -78,15 +80,16 @@ internal static class TrayWindowFixture
             thread.Start();
             if (!ready.WaitOne(3000) || Native.IsWindowVisible(hwnd)) return 2;
             int calls = 0;
-            Func<uint, bool> invoke = owner =>
+            TrayActivation.Invoker invoke = (client, owners, target) =>
             {
                 uint pid;
                 Native.GetWindowThreadProcessId(hwnd, out pid);
-                if (!dismissed || owner != pid || ++calls != 1 || args[0] == "unavailable") return false;
+                if (client != ShortcutActivation.Client.WeChat || !dismissed || !owners.Contains(pid) ||
+                    ++calls != 1 || args[0] == "unavailable") return TrayActivation.Outcome.Unavailable;
                 if (args[0] == "delayed")
                     ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(150); selectTray(); });
                 else selectTray();
-                return true;
+                return TrayActivation.Outcome.Invoked;
             };
             bool success = shortcut.Launch(beforeStart, s => warning = s, invoke);
             if (args[0] == "unavailable")
