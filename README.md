@@ -2,17 +2,31 @@
 
 在 Windows 10 / 11 上，用 **Ctrl + 鼠标右键** 打开轮盘。你可以在已打开的窗口之间切换，也可以把常用程序固定在轮盘上。单击左键打开选中的项目，按 **Esc** 取消。
 
+[下载 v1.4.0](https://github.com/A29415/WindowWheel/releases/tag/v1.4.0) · [安装与启动](#安装与启动) · [设置轮盘](#设置轮盘) · [切换窗口](#切换窗口)
+
 ![双击 WindowWheel.exe 启动，按住 Ctrl 单击鼠标右键打开轮盘，移至目标扇区后单击左键](docs/images/quick-start.png)
+
+## v1.4.0 更新内容
+
+从 [v1.2.2](https://github.com/A29415/WindowWheel/releases/tag/v1.2.2) 升级后，原来的快捷键和窗口切换方式保持不变。想把常用应用固定在轮盘上，可以右键单击托盘图标，选择 **设置… → 自定义快捷方式**。
+
+- **新增设置页**。可切换轮盘模式、预览布局、查看版本号。修复了后台启动后第一次点击「设置」可能看不到窗口的问题。
+- **新增自定义快捷方式**。支持添加或拖入 `.exe` 和 `.lnk`，可重命名、排序和移除。切回窗口模式时会保留这份列表。
+- **内外圈数量可调**。先排满内圈，再排外圈，超出容量自动分页。外圈设为 0 即可只用单层。
+- **自动切换或启动应用**。优先切回已有窗口或恢复最小化窗口，再尝试从托盘唤回。普通应用没有可识别的窗口和托盘图标时，执行原快捷方式。指定文件、网址或工作区的参数仍会保留。
+- **改进微信、QQ 和企业微信唤回**。减少重复弹出登录窗口的情况，修复微信、QQ 从托盘恢复后窗口可见却无法点击的问题。
 
 ## 安装与启动
 
-**v1.4.0 试用版** 自定义快捷方式现在会自动选择已有窗口、托盘图标或原快捷方式，无需单独配置打开方式。安装版和免安装版使用同一个程序，都依赖 Windows 自带的 .NET Framework 4.x。此前发布的 [v1.2.2](https://github.com/A29415/WindowWheel/releases/tag/v1.2.2) 只支持窗口切换。
+从 [v1.4.0 发布页](https://github.com/A29415/WindowWheel/releases/tag/v1.4.0) 的 **Assets** 中选择一个版本下载。安装版和免安装版使用同一个程序，都依赖 Windows 自带的 .NET Framework 4.x。如已运行旧版，请先从系统托盘选择 **退出窗口轮盘**，再安装或替换程序。升级会保留已保存的设置。
 
 | 文件 | 适合的场景 |
 | --- | --- |
-| `WindowWheel-Setup.exe` | 安装到当前用户账户，需要开始菜单、桌面快捷方式或登录自启 |
-| `WindowWheel.exe` | 直接运行，适合随身携带 |
-| `WindowWheel-v1.4.0.zip` | 免安装版附离线图文说明，解压后可打开 `README.html` |
+| [WindowWheel-Setup.exe](https://github.com/A29415/WindowWheel/releases/download/v1.4.0/WindowWheel-Setup.exe) | 安装到当前用户账户，支持开始菜单、桌面快捷方式和登录自启 |
+| [WindowWheel.exe](https://github.com/A29415/WindowWheel/releases/download/v1.4.0/WindowWheel.exe) | 免安装，下载后直接运行 |
+| [WindowWheel-v1.4.0.zip](https://github.com/A29415/WindowWheel/releases/download/v1.4.0/WindowWheel-v1.4.0.zip) | 免安装版附离线图文说明，解压后可打开 `README.html` |
+
+如需校验文件，可下载 [SHA256SUMS.txt](https://github.com/A29415/WindowWheel/releases/download/v1.4.0/SHA256SUMS.txt)，在下载目录运行 PowerShell 命令 `Get-FileHash .\WindowWheel-Setup.exe -Algorithm SHA256`，将结果与同名文件的记录比对。校验其他文件时替换命令中的文件名即可。
 
 ### 安装版
 
