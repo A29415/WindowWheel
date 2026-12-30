@@ -62,9 +62,13 @@ namespace WindowWheel
         internal readonly IntPtr Handle;
         internal readonly uint Pid;
         internal readonly bool Minimized;
+        internal readonly AppShortcut Shortcut;
         private Bitmap image;
         internal WindowEntry(IntPtr handle, uint pid, string title, bool minimized)
         { Handle = handle; Pid = pid; Title = title; Minimized = minimized; }
+
+        internal WindowEntry(AppShortcut shortcut) : this(IntPtr.Zero, 0, shortcut.Name, false)
+        { Shortcut = shortcut; }
 
         internal static List<WindowEntry> Collect(uint excludePid)
         {
@@ -119,7 +123,7 @@ namespace WindowWheel
         {
             get
             {
-                if (image == null) image = ReadIcon() ?? SystemIcons.Application.ToBitmap();
+                if (image == null) image = Shortcut == null ? ReadIcon() ?? SystemIcons.Application.ToBitmap() : Shortcut.ReadIcon();
                 return image;
             }
         }
@@ -181,7 +185,7 @@ namespace WindowWheel
         internal void Set(IntPtr destination, WindowEntry entry, Rectangle bounds)
         {
             Dispose();
-            if (entry == null || !entry.Exists() ||
+            if (entry == null || entry.Shortcut != null || !entry.Exists() ||
                 Native.DwmRegisterThumbnail(destination, entry.Handle, out thumbnail) != 0)
             { thumbnail = IntPtr.Zero; return; }
             Size size;

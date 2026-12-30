@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using WindowWheel;
+
+internal static partial class Checks
+{
+    static void SettingsChecks()
+    {
+        var area = new Rectangle(-1400, 0, 1400, 720);
+        var sample = new WheelLayout(9, 0, Point.Empty, area, 96, new RingOptions(6,10));
+        Verify(sample.InnerCount == 6 && sample.Count - sample.InnerCount == 3, "fill 6 before entering outer ring");
+        var last = new WheelLayout(17, 1, Point.Empty, area, 96, new RingOptions(6,10));
+        Verify(last.Pages == 2 && last.First == 16 && last.InnerCount == 1 && !last.DoubleRing, "17th starts new page");
+
+        for (int a = 1; a <= RingOptions.MaxInner; a++)
+        for (int b = 0; b <= RingOptions.MaxOuter; b++)
+        {
+            var rings = new RingOptions(a,b);
+            foreach(int total in new[]{0,a,a+1,a+b,a+b+1,2*(a+b)+1})
+            {
+                var first = new WheelLayout(total,0,Point.Empty,area,144,rings);
+                Verify(first.Pages == Math.Max(1, (int)Math.Ceiling((double)total/(a+b))), "page count");
+                int seen = 0;
+                for (int page=0;page<first.Pages;page++)
+                {
+                    var w = new WheelLayout(total,page,Point.Empty,area,144,rings);
+                    Verify(w.First == seen && w.InnerCount == Math.Min(w.Count,a) && w.Count-w.InnerCount <= b,"ring limits");
+                    Verify(w.Bounds == first.Bounds && first.PageButton(1) == w.PageButton(1),"pager stays put");
+                    for (int i=0;i<w.Count;i++)
+                    {
+                        var s = w.GetSector(seen);
+                        var mid = Point.Round(w.Polar((s.Min+s.Max)/2,s.Angle));
+                        Verify(w.Hit(mid) == seen && (i < a ? s.Min == w.Hub : s.Min == w.Split),"sector ordering and hits");
+                        seen++;
+                    }
+                }
+                Verify(seen == total, "every item accounted for");
+            }
+        }
+
+        var dir = Path.GetFullPath("build");
+        var path = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".xml");
+        var exe = new AppShortcut(Path.GetFullPath("WindowWheel.exe"), "快捷方式 & 测试");
+        var missing = new AppShortcut(path + ".lnk");
+        try
+        {
+            var defaults = WheelSettings.Load(path);
+            Verify(!defaults.UseShortcuts && defaults.Rings.Inner == 8 && defaults.Rings.Outer == 16,"first launch defaults");
+            new WheelSettings(new RingOptions(6,10),true,new[]{missing,exe}).Save(path);
+            var loaded = WheelSettings.Load(path);
+            Verify(loaded.UseShortcuts && loaded.Rings.Inner == 6 && loaded.Rings.Outer == 10,"load ring settings");
+            var items = loaded.Entries(0);
+            try
+            {
+                Verify(items.Count == 2 && items[1].Title == exe.Name && items[0].Shortcut.FilePath == missing.FilePath,"custom order and labels");
+                Verify(!items[0].Shortcut.Launch() && items[0].Image.Width > 0, "missing link handled");
+                Verify(items[1].Image.Width > 0 && items[1].Handle == IntPtr.Zero, "shortcut icon without window");
+                using (var image = new Bitmap(656,656))
+                using (var g = Graphics.FromImage(image))
+                    WheelPainter.Draw(g,new WheelLayout(2,0,Point.Empty,area,96,new RingOptions(1,1)),items,1,false);
+            }
+            finally { foreach (var item in items) item.Dispose(); }
+            new WheelSettings(new RingOptions(4,0),false,loaded.Shortcuts).Save(path);
+            loaded = WheelSettings.Load(path);
+            Verify(!loaded.UseShortcuts && loaded.Shortcuts[1].Name == exe.Name && loaded.Rings.Outer == 0,"switch mode and preserve list");
+            File.WriteAllText(path, "<WindowWheel inner='0' outer='12' useShortcuts='false'/>");
+            try { WheelSettings.Load(path); Verify(false,"invalid capacity rejected"); }
+            catch (ArgumentOutOfRangeException) { }
+        }
+        finally { File.Delete(path); }
+    }
+
+    static T SettingControl<T>(Form form, string name) where T : Control
+    {
+        return form.Controls.Cast<Control>().SelectMany(c => c.Controls.Cast<Control>())
+            .OfType<T>().Single(c => c.Text == name || c.AccessibleName == name);
+    }
+
+    static void SettingsDialog(Icon icon)
+    {
+        Application.EnableVisualStyles();
+        WheelSettings original = new WheelSettings(), saved = null;
+        foreach (bool cancel in new[]{true,false})
+        using (var form = new SettingsForm(icon,original,new List<WindowEntry>()))
+        {
+            form.Apply += value => saved = value;
+            form.ShowInTaskbar = false;
+            form.Opacity = 0;
+            form.Show();
+            Pump(50);
+            SettingControl<RadioButton>(form,"自定义快捷方式").Checked = true;
+            Verify(!((Button)form.AcceptButton).Enabled, "empty manual list cannot be applied");
+            string exe = Path.GetFullPath("WindowWheel.exe");
+            form.AddFiles(new[]{exe,Application.ExecutablePath,exe});
+            var list = SettingControl<ListBox>(form,"轮盘项目");
+            Verify(list.Items.Count == 2 && list.SelectedIndex == 0 && list.Visible, "add and deduplicate");
+            SettingControl<Button>(form,"下移").PerformClick();
+            Verify(list.SelectedIndex == 1 && (string)list.Items[1] == "WindowWheel", "reorder");
+            SettingControl<Button>(form,"移除").PerformClick();
+            Verify(list.Items.Count == 1 && File.Exists(exe), "remove entry only");
+            form.AddFiles(new[]{exe});
+            SettingControl<NumericUpDown>(form,"内圈数量").Value = 1;
+            SettingControl<NumericUpDown>(form,"外圈数量").Value = 0;
+            SettingControl<Button>(form,"上一页").PerformClick();
+            Verify(list.SelectedIndex == 0,"preview page switch");
+            SettingControl<RadioButton>(form,"已打开的窗口").Checked = true;
+            Verify(list.Items.Count == 0,"window mode excludes shortcuts");
+            SettingControl<RadioButton>(form,"自定义快捷方式").Checked = true;
+            Verify(list.Items.Count == 2,"recover manual list");
+            SettingControl<NumericUpDown>(form,"内圈数量").Value = 6;
+            SettingControl<NumericUpDown>(form,"外圈数量").Value = 10;
+            if (cancel) form.CancelButton.PerformClick(); else form.AcceptButton.PerformClick();
+            Verify(original.Shortcuts.Count == 0 && !original.UseShortcuts, "isolate pending changes");
+            Verify(cancel ? saved == null : saved.UseShortcuts && saved.Rings.Inner == 6 && saved.Rings.Outer == 10 &&
+                saved.Shortcuts[1].FilePath == exe,"cancel or apply dialog");
+        }
+        Console.WriteLine("PASS settings dialog: " + assertions + " checks");
+    }
+}

@@ -25,6 +25,8 @@ namespace WindowWheel
         private bool closing;
         private bool openingControlHeld;
         internal event Action<string> Report;
+        internal WheelSettings Settings = new WheelSettings();
+        internal List<WindowEntry> CurrentWindows() { return WindowEntry.Collect(pid); }
 
         internal WheelForm(Icon icon)
         {
@@ -119,16 +121,21 @@ namespace WindowWheel
                 }
                 else if (m.Msg == MouseTrigger.OpenMessage)
                 {
-                    Open(where, WindowEntry.Collect(pid), true);
+                    OpenAt(where, true);
                 }
                 return;
             }
             base.WndProc(ref m);
         }
 
-        internal void OpenAt(Point point)
+        internal void OpenAt(Point point, bool fromShortcut = false)
         {
-            Open(point, WindowEntry.Collect(pid));
+            if (Settings.UseShortcuts && Settings.Shortcuts.Count == 0)
+            {
+                if (Report != null) Report("请右键单击托盘图标，打开「设置」添加快捷方式。");
+                return;
+            }
+            Open(point, Settings.Entries(pid), fromShortcut);
         }
 
         internal void Open(Point point, List<WindowEntry> windows, bool fromShortcut = false)
@@ -156,7 +163,7 @@ namespace WindowWheel
             preview.Dispose();
             pressed = selected = -1;
             pressedPage = hoverPage = 0;
-            layout = new WheelLayout(entries.Count, page, origin, workArea, dpi);
+            layout = new WheelLayout(entries.Count, page, origin, workArea, dpi, Settings.Rings);
             if (Bounds != layout.Bounds || Region == null)
             {
                 Bounds = layout.Bounds;
@@ -259,6 +266,7 @@ namespace WindowWheel
             if (closing || layout == null) return;
             StopTrackingControl();
             closing = true;
+            AppShortcut shortcut = target == null ? null : target.Shortcut;
             bool success;
             try
             {
@@ -266,12 +274,15 @@ namespace WindowWheel
                 Capture = false;
                 preview.Dispose();
                 // Foreground permission belongs to the clicked window until we hide it.
-                success = target == null || target.Activate();
+                success = target == null || shortcut != null || target.Activate();
                 frame.Hide();
                 Hide();
                 ClearPage();
             }
             finally { closing = false; }
+            // Shell launch may show a dialog. Release mouse capture and hide the wheel first.
+            if (shortcut != null && !shortcut.Launch() && Report != null)
+                Report("无法打开「" + shortcut.Name + "」。请在设置中检查快捷方式是否有效。");
             if (!success && Report != null) Report("目标窗口已关闭，或 Windows 未允许将它切到前台。");
         }
 

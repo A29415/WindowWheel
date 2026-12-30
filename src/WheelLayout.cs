@@ -3,31 +3,46 @@ using System.Drawing;
 
 namespace WindowWheel
 {
+    internal sealed class RingOptions
+    {
+        internal const int MaxInner = 12, MaxOuter = 20;
+        internal readonly int Inner, Outer;
+        internal int PageSize { get { return Inner + Outer; } }
+
+        internal RingOptions(int inner = 8, int outer = 16)
+        {
+            if (inner < 1 || inner > MaxInner) throw new ArgumentOutOfRangeException("inner");
+            if (outer < 0 || outer > MaxOuter) throw new ArgumentOutOfRangeException("outer");
+            Inner = inner;
+            Outer = outer;
+        }
+    }
+
     // The renderer and hit testing share these radii and angles, in physical pixels.
     internal sealed class WheelLayout
     {
-        internal const int SingleLimit = 8;
-        internal const int PageSize = 24;
-        internal readonly int Total, Page, Pages, Count, InnerCount, Diameter;
+        internal readonly int Total, Page, Pages, First, Count, InnerCount, Diameter;
         internal readonly float Scale, Radius, Hub, Split;
         internal readonly Rectangle Bounds;
-        internal bool DoubleRing { get { return Count > SingleLimit; } }
-        internal int First { get { return Page * PageSize; } }
+        internal bool DoubleRing { get { return Count > InnerCount; } }
 
-        internal WheelLayout(int total, int page, Point origin, Rectangle workArea, float dpi)
+        internal WheelLayout(int total, int page, Point origin, Rectangle workArea, float dpi, RingOptions rings = null)
         {
+            if (rings == null) rings = new RingOptions();
             Total = total;
-            Pages = Math.Max(1, (total + PageSize - 1) / PageSize);
+            Pages = Math.Max(1, (total + rings.PageSize - 1) / rings.PageSize);
             Page = (page % Pages + Pages) % Pages;
-            Count = Math.Min(PageSize, total - First);
-            InnerCount = DoubleRing ? Math.Min(8, (int)Math.Round(Count * .4)) : Count;
-            int logical = total > SingleLimit ? 656 : 472;
+            First = Page * rings.PageSize;
+            Count = Math.Min(rings.PageSize, total - First);
+            InnerCount = Math.Min(Count, rings.Inner);
+            bool large = total > rings.Inner && rings.Outer > 0;
+            int logical = large ? 656 : 472;
             int limit = Math.Min(workArea.Width, workArea.Height) - 12;
             Diameter = Math.Max(2, Math.Min(limit, (int)Math.Round(logical * dpi / 96))) & ~1;
             Scale = (float)Diameter / logical;
             Radius = Diameter / 2f;
             // Navigation must not move when the last page has only one ring.
-            Hub = total > SingleLimit ? Radius * .32f : Radius * .45f;
+            Hub = large ? Radius * .32f : Radius * .45f;
             Split = DoubleRing ? Radius * .64f : Radius;
             int x = Math.Max(workArea.Left, Math.Min(workArea.Right - Diameter, origin.X - Diameter / 2));
             int y = Math.Max(workArea.Top, Math.Min(workArea.Bottom - Diameter, origin.Y - Diameter / 2));

@@ -9,7 +9,7 @@ using System.Threading;
 using System.Windows.Forms;
 using WindowWheel;
 
-internal static class Checks
+internal static partial class Checks
 {
     static int assertions;
     static void Verify(bool condition, string what)
@@ -629,10 +629,12 @@ internal static class Checks
             if(args.Contains("--target")) { Target(); return 0; }
             using (Icon icon=Icon.ExtractAssociatedIcon(Path.GetFullPath("WindowWheel.exe")))
             {
+                if(args.Contains("--settings")) { SettingsDialog(icon); return 0; }
                 if(args.Contains("--interaction")) { Interaction(icon); return 0; }
                 if(args.Contains("--dismiss")) { Dismissal(icon); return 0; }
                 if(args.Contains("--hold")) { HeldControl(icon); return 0; }
                 Geometry();
+                SettingsChecks();
                 CenterLogo();
                 Render();
                 if (args.Contains("--desktop")) Desktop(icon,args.Contains("--chord"));

@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("窗口轮盘")]
 [assembly: AssemblyProduct("WindowWheel")]
-[assembly: AssemblyVersion("1.2.2.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
 [assembly: InternalsVisibleTo("Checks")]
 
 namespace WindowWheel
@@ -42,6 +42,25 @@ namespace WindowWheel
             {
                 Action open = delegate { wheel.OpenAt(Cursor.Position); };
                 menu.Items.Add("打开轮盘    Ctrl + 鼠标右键", null, delegate { wheel.BeginInvoke(open); });
+                SettingsForm settings = null;
+                menu.Items.Add("设置…", null, delegate {
+                    wheel.Cancel();
+                    if (settings == null || settings.IsDisposed)
+                    {
+                        settings = new SettingsForm(icon, wheel.Settings, wheel.CurrentWindows());
+                        settings.Apply += next => {
+                            next.Save(WheelSettings.FilePath);
+                            wheel.Cancel();
+                            wheel.Settings = next;
+                        };
+                        settings.Show();
+                    }
+                    else
+                    {
+                        settings.WindowState = FormWindowState.Normal;
+                        settings.Activate();
+                    }
+                });
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add("退出窗口轮盘", null, delegate { wheel.Cancel(); Application.ExitThread(); });
                 tray.Icon = icon;
@@ -52,9 +71,17 @@ namespace WindowWheel
                 timer.Tick += delegate { if (signal.WaitOne(0)) open(); };
                 timer.Start();
                 tray.Visible = true;
-                tray.ShowBalloonTip(2500, "窗口轮盘已启动", "按 Ctrl + 鼠标右键打开轮盘，左键切换，Esc 取消。", ToolTipIcon.Info);
+                try
+                {
+                    wheel.Settings = WheelSettings.Load(WheelSettings.FilePath);
+                    tray.ShowBalloonTip(2500, "窗口轮盘已启动", "按 Ctrl + 鼠标右键打开轮盘，右键单击托盘图标可更改设置。", ToolTipIcon.Info);
+                }
+                catch (Exception)
+                {
+                    tray.ShowBalloonTip(4500, "无法读取轮盘设置", "已暂时使用默认设置。请从托盘打开「设置」检查并重新保存。", ToolTipIcon.Warning);
+                }
                 try { Application.Run(); }
-                finally { tray.Visible = false; }
+                finally { tray.Visible = false; if (settings != null && !settings.IsDisposed) settings.Dispose(); }
             }
         }
     }

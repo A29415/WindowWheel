@@ -28,7 +28,7 @@ namespace WindowWheel
         private static RectangleF Circle(WheelLayout layout, float radius)
         { return new RectangleF(layout.Radius-radius, layout.Radius-radius, 2*radius, 2*radius); }
 
-        private static GraphicsPath Wedge(WheelLayout layout, WheelLayout.Sector sector)
+        internal static GraphicsPath Wedge(WheelLayout layout, WheelLayout.Sector sector)
         {
             float s=layout.Scale, space=Math.Max(.65f,.82f*s);
             var path = new GraphicsPath();
@@ -89,7 +89,7 @@ namespace WindowWheel
             return Math.Max(0, 2 * (half - (int)(5 * layout.Scale)));
         }
 
-        private static void DrawIcon(Graphics g, WindowEntry entry, Rectangle rect, bool selected)
+        internal static void DrawIcon(Graphics g, WindowEntry entry, Rectangle rect, bool selected)
         {
             if (!selected && entry.NeedsBackdrop)
             {
@@ -203,8 +203,10 @@ namespace WindowWheel
                     if (highlighted) DrawIcon(g,entry,rect,false);
                     else WheelLogo.Draw(g,rect);
                 }
-                string title = highlighted ? entry.Title : (layout.Total == 0 ? "没有可切换的窗口" : layout.Total + " 个窗口");
-                string hint = highlighted ? (entry.Minimized ? "左键恢复窗口" : "左键切换") :
+                bool shortcuts = items.Count > 0 && items[0].Shortcut != null;
+                string title = highlighted ? entry.Title : (layout.Total == 0 ? "没有可切换的窗口" :
+                    layout.Total + (shortcuts ? " 个快捷方式" : " 个窗口"));
+                string hint = highlighted ? (shortcuts ? "左键打开" : entry.Minimized ? "左键恢复窗口" : "左键切换") :
                     (layout.Total == 0 ? "Esc 关闭" : "移动鼠标选择");
                 bool wrap = highlighted && g.MeasureString(title,heading).Width > h*1.74f;
                 int titleWidth = (int)(h * (wrap ? 1.62f : 1.76f));
