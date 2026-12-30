@@ -139,7 +139,7 @@ internal static partial class Checks
     static T SettingControl<T>(Form form, string name) where T : Control
     {
         return form.Controls.Cast<Control>().SelectMany(c => c.Controls.Cast<Control>())
-            .OfType<T>().Single(c => c.Text == name || c.AccessibleName == name);
+            .OfType<T>().Single(c => (c.AccessibleName ?? c.Text) == name);
     }
 
     static void SettingsDialog(Icon icon)
@@ -165,12 +165,24 @@ internal static partial class Checks
                 "restoring existing settings after minimizing");
             var light = SettingControl<RadioButton>(form,"浅色");
             var dark = SettingControl<RadioButton>(form,"深色");
+            var defaultWindows = SettingControl<RadioButton>(form,"默认轮盘 · 已打开的窗口");
+            var defaultShortcuts = SettingControl<RadioButton>(form,"默认轮盘 · 自定义快捷方式");
+            var defaultHint = SettingControl<Label>(form,"默认轮盘提示");
+            var save = (Button)form.AcceptButton;
+            Verify(defaultWindows.Checked && !defaultShortcuts.Checked, "default starts on windows");
             Verify(light.Checked && !dark.Checked,"show current wheel theme");
             dark.Checked = true;
             Verify(SettingControl<RadioButton>(form,"已打开的窗口").Checked && !light.Checked,"theme does not change mode");
             SettingControl<RadioButton>(form,"自定义快捷方式").Checked = true;
             Verify(dark.Checked,"mode does not change theme");
-            Verify(!((Button)form.AcceptButton).Enabled, "empty manual list cannot be applied");
+            Verify(defaultWindows.Checked && save.Enabled, "editing an empty shortcut list permits saving window default");
+            defaultShortcuts.Checked = true;
+            Verify(!save.Enabled && defaultHint.Text.Contains("添加"), "empty default shortcut list explains why save is disabled");
+            SettingControl<RadioButton>(form,"已打开的窗口").Checked = true;
+            Verify(defaultShortcuts.Checked && !save.Enabled, "previewing windows cannot bypass default validation");
+            defaultWindows.Checked = true;
+            Verify(save.Enabled && !defaultHint.Text.Contains("添加"), "selecting windows clears default validation");
+            SettingControl<RadioButton>(form,"自定义快捷方式").Checked = true;
             string exe = Path.GetFullPath("WindowWheel.exe");
             form.AddFiles(new[]{exe,Application.ExecutablePath,exe});
             var list = SettingControl<ListBox>(form,"轮盘项目");
@@ -237,13 +249,55 @@ internal static partial class Checks
             Verify(!recording && field.CanSave && field.Text == wanted.OpenLabel &&
                 ((Button)form.AcceptButton).Enabled, "retry after conflict");
             Verify(wanted.CheckConflict(form.Handle, original.Hotkeys) == null, "probe released before save");
+            Verify(defaultWindows.Checked && SettingControl<RadioButton>(form,"自定义快捷方式").Checked,
+                "editing, paging and recording leave the default alone");
+            if (cancel) defaultShortcuts.Checked = true;
             if (cancel) form.CancelButton.PerformClick(); else form.AcceptButton.PerformClick();
             Verify(original.Theme == WheelTheme.Light && original.Shortcuts.Count == 0 && !original.UseShortcuts &&
                 original.Hotkeys.OpenKey == Keys.RButton, "isolate pending changes");
-            Verify(cancel ? saved == null : saved.UseShortcuts && saved.Rings.Inner == 6 && saved.Rings.Outer == 10 &&
+            Verify(cancel ? saved == null : !saved.UseShortcuts && saved.Rings.Inner == 6 && saved.Rings.Outer == 10 &&
                 saved.Theme == WheelTheme.Dark && saved.Hotkeys.SameAs(wanted) &&
                 saved.Shortcuts[1].FilePath == exe,"cancel or apply dialog");
         }
+        // Persist the result of saving directly from the shortcut editor and check both directions.
+        var path = Path.GetFullPath("build/default-" + Guid.NewGuid().ToString("N") + ".xml");
+        try
+        {
+            saved.Save(path);
+            foreach (bool start in new[]{false,true})
+            {
+                var loaded = WheelSettings.Load(path);
+                Verify(loaded.UseShortcuts == start && loaded.Shortcuts.Count == 2, "default restored independently of last editor");
+                using (var form = new SettingsForm(icon,loaded,new List<WindowEntry>()))
+                {
+                    form.Apply += value => value.Save(path);
+                    form.ShowInTaskbar = false;
+                    form.Opacity = 0;
+                    form.ShowFromTray();
+                    var manual = SettingControl<RadioButton>(form,"默认轮盘 · 自定义快捷方式");
+                    var list = SettingControl<ListBox>(form,"轮盘项目");
+                    Verify(manual.Checked == start, "dialog loads saved default");
+                    SettingControl<RadioButton>(form,"已打开的窗口").Checked = true;
+                    manual.Checked = true;
+                    Verify(list.Items.Count == 0 && ((Button)form.AcceptButton).Enabled, "changing default leaves editor on windows");
+                    if (start)
+                    {
+                        SettingControl<RadioButton>(form,"自定义快捷方式").Checked = true;
+                        var remove = SettingControl<Button>(form,"移除");
+                        remove.PerformClick();
+                        remove.PerformClick();
+                        Verify(!((Button)form.AcceptButton).Enabled && manual.Checked, "removing final default shortcut needs a decision");
+                        SettingControl<RadioButton>(form,"默认轮盘 · 已打开的窗口").Checked = true;
+                        Verify(SettingControl<RadioButton>(form,"自定义快捷方式").Checked && ((Button)form.AcceptButton).Enabled,
+                            "can save empty editor with windows as default");
+                    }
+                    form.AcceptButton.PerformClick();
+                }
+            }
+            var empty = WheelSettings.Load(path);
+            Verify(!empty.UseShortcuts && empty.Shortcuts.Count == 0, "explicitly changed default and cleared list");
+        }
+        finally { File.Delete(path); }
         Console.WriteLine("PASS settings dialog: " + assertions + " checks");
     }
 }
