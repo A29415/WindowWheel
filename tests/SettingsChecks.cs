@@ -104,12 +104,14 @@ internal static partial class Checks
             Verify(!loaded.UseShortcuts && loaded.Shortcuts[1].Name == exe.Name && loaded.Rings.Outer == 0,"switch mode and preserve list");
             File.WriteAllText(path, "<WindowWheel inner='5' outer='4' useShortcuts='true'><Shortcut path='C:\\example.exe' name='示例'/></WindowWheel>");
             var old = WheelSettings.Load(path);
-            Verify(old.Hotkeys.OpenLabel == "Ctrl + 鼠标右键" && old.Hotkeys.SwitchKey == Keys.None &&
+            Verify(old.Hotkeys.OpenLabel == "Ctrl + 鼠标右键" &&
                 old.UseShortcuts && old.Shortcuts.Single().Name == "示例", "v1.4.0 migration");
-            var custom = new WheelHotkeys(Keys.Control | Keys.Alt, Keys.XButton2, Keys.Tab);
+            var custom = new WheelHotkeys(Keys.Control | Keys.Alt, Keys.XButton2);
             new WheelSettings(old.Rings, true, old.Shortcuts, custom).Save(path);
+            Verify(!File.ReadAllText(path).Contains("switch="), "no longer saving a switch key");
+            File.WriteAllText(path, File.ReadAllText(path).Replace("<Hotkeys ", "<Hotkeys switch='Tab' "));
             var updated = WheelSettings.Load(path);
-            Verify(updated.Hotkeys.OpenLabel == "Ctrl + Alt + 鼠标侧键 2" && updated.Hotkeys.SwitchKey == Keys.Tab &&
+            Verify(updated.Hotkeys.OpenLabel == "Ctrl + Alt + 鼠标侧键 2" &&
                 updated.UseShortcuts && updated.Rings.Inner == 5 && updated.Shortcuts.Single().Name == "示例", "persist shortcuts and hotkeys");
             File.WriteAllText(path, File.ReadAllText(path).Replace("XButton2", "LButton"));
             var repaired = WheelSettings.Load(path);
@@ -170,23 +172,57 @@ internal static partial class Checks
             Verify(list.Items.Count == 2,"recover manual list");
             SettingControl<NumericUpDown>(form,"内圈数量").Value = 6;
             SettingControl<NumericUpDown>(form,"外圈数量").Value = 10;
-            var mods = SettingControl<ComboBox>(form, "打开轮盘组合键");
-            var trigger = SettingControl<ComboBox>(form, "打开轮盘按键");
-            var change = SettingControl<ComboBox>(form, "切换内容按键");
-            Verify(mods.Text == "Ctrl" && trigger.Text == "鼠标右键" && change.Text == "仅点击中心图标", "default gestures");
-            mods.SelectedItem = Keys.Alt;
-            trigger.SelectedItem = Keys.MButton;
-            change.SelectedItem = Keys.Space;
+            var field = SettingControl<HotkeyRecorder>(form, "打开轮盘快捷键");
+            var feedback = SettingControl<Label>(form, "快捷键检测结果");
+            Verify(field.Text == "Ctrl + 鼠标右键" && feedback.Text.Contains("无法自动检测"), "default mouse gesture");
+            bool recording = false;
+            form.RecordingChanged += value => recording = value;
+            var point = new Point(field.Width/2, field.Height/2);
+            int location = (point.Y << 16) | point.X;
+            SendMessage(field.Handle, 0x201, (IntPtr)1, (IntPtr)location);
+            SendMessage(field.Handle, 0x202, IntPtr.Zero, (IntPtr)location);
+            Verify(field.Recording && recording && !((Button)form.AcceptButton).Enabled, "recording suspends current binding");
+            field.QueueKey(Keys.LMenu,false,Keys.None);
+            Pump(25);
+            Verify(field.Text == "Alt + …", "show pressed modifiers");
+            field.RecordMouse(Keys.MButton, Keys.Alt);
+            Verify(!recording && field.Text == "Alt + 鼠标中键" && field.CanSave, "mouse combination");
+            field.BeginRecording();
+            field.QueueKey(Keys.Escape,false,Keys.None);
+            Pump(25);
+            Verify(field.Text == "Alt + 鼠标中键" && !recording, "escape restores previous input without closing settings");
             SettingControl<Button>(form, "恢复默认快捷键").PerformClick();
-            Verify(mods.Text == "Ctrl" && trigger.Text == "鼠标右键" && change.Text == "仅点击中心图标" &&
+            Verify(field.Text == "Ctrl + 鼠标右键" &&
                 list.Items.Count == 2 && SettingControl<NumericUpDown>(form,"内圈数量").Value == 6,"restore only hotkeys");
-            mods.SelectedItem = Keys.Control | Keys.Shift;
-            trigger.SelectedItem = Keys.F8;
-            change.SelectedItem = Keys.Tab;
+            var wanted = new WheelHotkeys(Keys.Control | Keys.Alt | Keys.Shift, Keys.F8);
+            field.BeginRecording();
+            field.QueueKey(Keys.F12,false,Keys.Control);
+            field.QueueKey(Keys.F12,true,Keys.None);
+            Pump(25);
+            Verify(field.Error != null && !field.CanSave, "reserved key blocked");
+            Verify(wanted.Register(form.Handle, 25) == null, "reserve a test combination outside recorder");
+            try
+            {
+                Verify(wanted.CheckConflict(field.Handle, wanted) == null, "previously registered self not a conflict");
+                Verify(field.QueueKey(wanted.OpenKey,false,wanted.Modifiers), "intercept existing global shortcut");
+                Verify(field.QueueKey(wanted.OpenKey,true,Keys.None), "intercept corresponding key-up");
+                Pump(25);
+                Verify(field.Error != null && feedback.Text == field.Error && feedback.ForeColor.R > 170 && !((Button)form.AcceptButton).Enabled,
+                    "occupied global combination rejected immediately");
+            }
+            finally { WheelHotkeys.UnregisterHotKey(form.Handle, 25); }
+            field.QueueKey(wanted.OpenKey,false,wanted.Modifiers);
+            field.QueueKey(wanted.OpenKey,false,wanted.Modifiers);
+            field.QueueKey(Keys.LControlKey,true,wanted.Modifiers);
+            field.QueueKey(wanted.OpenKey,true,Keys.None);
+            Pump(25);
+            Verify(!recording && field.CanSave && field.Text == wanted.OpenLabel &&
+                ((Button)form.AcceptButton).Enabled, "retry after conflict");
+            Verify(wanted.CheckConflict(form.Handle, original.Hotkeys) == null, "probe released before save");
             if (cancel) form.CancelButton.PerformClick(); else form.AcceptButton.PerformClick();
             Verify(original.Shortcuts.Count == 0 && !original.UseShortcuts && original.Hotkeys.OpenKey == Keys.RButton, "isolate pending changes");
             Verify(cancel ? saved == null : saved.UseShortcuts && saved.Rings.Inner == 6 && saved.Rings.Outer == 10 &&
-                saved.Hotkeys.OpenLabel == "Ctrl + Shift + F8" && saved.Hotkeys.SwitchKey == Keys.Tab &&
+                saved.Hotkeys.SameAs(wanted) &&
                 saved.Shortcuts[1].FilePath == exe,"cancel or apply dialog");
         }
         Console.WriteLine("PASS settings dialog: " + assertions + " checks");

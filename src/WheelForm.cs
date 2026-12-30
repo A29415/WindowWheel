@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace WindowWheel
@@ -27,8 +26,6 @@ namespace WindowWheel
         private Keys heldModifiers, heldOpenKey;
         private bool pressedSwitch, hoverSwitch;
         private int hotkeyId;
-        [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hwnd, int id, int modifiers, Keys key);
-        [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hwnd, int id);
         internal event Action<string> Report;
         internal WheelSettings Settings { get; private set; }
         internal bool ShowingShortcuts { get; private set; }
@@ -56,8 +53,7 @@ namespace WindowWheel
             Application.AddMessageFilter(this);
         }
 
-        // Consume our own shortcut messages before TranslateMessage generates
-        // WM_CHAR (e.g. Tab or Space), which would otherwise dismiss the popup.
+        // Suppress auto-repeat of the opening gesture before translation to WM_CHAR.
         bool IMessageFilter.PreFilterMessage(ref Message message)
         {
             return layout != null && IsHandleCreated && message.HWnd == Handle && ConsumeKey(message);
@@ -71,24 +67,24 @@ namespace WindowWheel
         internal void Configure(WheelSettings next, Action persist = null)
         {
             WheelHotkeys keys = next.Hotkeys;
-            bool changed = keys.OpenKey != Settings.Hotkeys.OpenKey || keys.Modifiers != Settings.Hotkeys.Modifiers;
+            bool changed = !keys.SameAs(Settings.Hotkeys);
             // Register before saving. Another application may already own the combination.
             int pending = 0;
             if (changed && !keys.IsMouse)
             {
                 pending = hotkeyId == 1 ? 2 : 1;
-                if (!RegisterHotKey(Handle, pending, keys.RegistrationFlags, keys.OpenKey))
-                    throw new InvalidOperationException("无法使用 " + keys.OpenLabel + "，可能已被占用。请更换打开轮盘的快捷键。");
+                string error = keys.Register(Handle, pending);
+                if (error != null) throw new InvalidOperationException(error);
             }
             try { if (persist != null) persist(); }
             catch
             {
-                if (pending != 0) UnregisterHotKey(Handle, pending);
+                if (pending != 0) WheelHotkeys.UnregisterHotKey(Handle, pending);
                 throw;
             }
             if (changed)
             {
-                if (hotkeyId != 0) UnregisterHotKey(Handle, hotkeyId);
+                if (hotkeyId != 0) WheelHotkeys.UnregisterHotKey(Handle, hotkeyId);
                 hotkeyId = pending;
             }
             Cancel();
@@ -127,10 +123,7 @@ namespace WindowWheel
                 if (up) heldOpenKey = Keys.None;
                 return true;
             }
-            if (key != Settings.Hotkeys.SwitchKey) return false;
-            // WM_KEYDOWN bit 30 distinguishes the first press from auto-repeat.
-            if (!up && !Capture && (message.LParam.ToInt64() & 0x40000000) == 0) SwitchContent();
-            return true;
+            return false;
         }
 
         protected override void WndProc(ref Message m)
@@ -392,7 +385,7 @@ namespace WindowWheel
             if (disposing)
             {
                 Application.RemoveMessageFilter(this);
-                if (hotkeyId != 0 && IsHandleCreated) UnregisterHotKey(Handle, hotkeyId);
+                if (hotkeyId != 0 && IsHandleCreated) WheelHotkeys.UnregisterHotKey(Handle, hotkeyId);
                 hotkeyId = 0;
                 StopTrackingKeys();
                 hover.Dispose();

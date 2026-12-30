@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("窗口轮盘")]
 [assembly: AssemblyProduct("WindowWheel")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
 [assembly: InternalsVisibleTo("Checks")]
 
 namespace WindowWheel
@@ -54,6 +54,8 @@ namespace WindowWheel
                     if (settings == null || settings.IsDisposed)
                     {
                         settings = new SettingsForm(icon, wheel.Settings, wheel.CurrentWindows());
+                        settings.RecordingChanged += active => hook.Recording = active;
+                        settings.FormClosed += delegate { hook.Recording = false; };
                         settings.Apply += next => configure(next, () => next.Save(WheelSettings.FilePath));
                     }
                     settings.ShowFromTray();

@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace WindowWheel
 {
-    // Only the opening gesture is global. The optional switch key belongs to the popup.
+    // Opening is the only configurable gesture. Switching is always a center click.
     internal sealed class WheelHotkeys
     {
         internal static readonly Keys[] ModifiersList = {
@@ -16,18 +17,16 @@ namespace WindowWheel
         private static readonly Keys[] Keyboard = new[] { Keys.Space }
             .Concat(Range(Keys.F1, 11)).Concat(Range(Keys.A, 26)).Concat(Range(Keys.D0, 10)).ToArray();
         internal static readonly Keys[] OpenKeys = MouseKeys.Concat(Keyboard).ToArray();
-        internal static readonly Keys[] SwitchKeys = new[] { Keys.None, Keys.Tab }.Concat(Keyboard).ToArray();
 
-        internal readonly Keys Modifiers, OpenKey, SwitchKey;
+        internal readonly Keys Modifiers, OpenKey;
         internal readonly bool IsMouse;
 
-        internal WheelHotkeys(Keys modifiers = Keys.Control, Keys open = Keys.RButton, Keys change = Keys.None)
+        internal WheelHotkeys(Keys modifiers = Keys.Control, Keys open = Keys.RButton)
         {
-            if (!ModifiersList.Contains(modifiers) || !OpenKeys.Contains(open) || !SwitchKeys.Contains(change))
+            if (!ModifiersList.Contains(modifiers) || !OpenKeys.Contains(open))
                 throw new ArgumentException("不支持的快捷键组合。");
             Modifiers = modifiers;
             OpenKey = open;
-            SwitchKey = change;
             IsMouse = MouseKeys.Contains(open);
         }
 
@@ -44,7 +43,7 @@ namespace WindowWheel
                 case Keys.MButton: return "鼠标中键";
                 case Keys.XButton1: return "鼠标侧键 1";
                 case Keys.XButton2: return "鼠标侧键 2";
-                case Keys.None: return "仅点击中心图标";
+                case Keys.None: return "";
                 case Keys.Space: return "空格";
             }
             if (key >= Keys.D0 && key <= Keys.D9) return ((int)key - (int)Keys.D0).ToString();
@@ -57,6 +56,30 @@ namespace WindowWheel
         }
 
         internal string OpenLabel { get { return Label(Modifiers) + " + " + Label(OpenKey); } }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool RegisterHotKey(IntPtr hwnd, int id, int modifiers, Keys key);
+        [DllImport("user32.dll")] internal static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+
+        internal bool SameAs(WheelHotkeys other)
+        {
+            return Modifiers == other.Modifiers && OpenKey == other.OpenKey;
+        }
+
+        internal string Register(IntPtr hwnd, int id)
+        {
+            if (RegisterHotKey(hwnd, id, RegistrationFlags, OpenKey)) return null;
+            return Marshal.GetLastWin32Error() == 1409 ? "组合键已被占用，请换一个。" : "Windows 无法注册此组合，请更换。";
+        }
+
+        internal string CheckConflict(IntPtr recorder, WheelHotkeys current)
+        {
+            if (IsMouse || SameAs(current)) return null;
+            const int probe = 10;
+            string error = Register(recorder, probe);
+            if (error == null) UnregisterHotKey(recorder, probe);
+            return error;
+        }
         internal int RegistrationFlags
         {
             get

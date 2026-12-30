@@ -8,10 +8,6 @@ namespace WindowWheel
 {
     internal static class WheelPainter
     {
-        private static readonly Color Blue = Color.FromArgb(27, 104, 223);
-        private static readonly Color Ink = Color.FromArgb(25, 41, 65);
-        private static readonly Color Muted = Color.FromArgb(78, 98, 127);
-        private static readonly Color Gap = Color.FromArgb(216, 226, 240);
         private static void Caption(Graphics g, string text, Font font, Rectangle bounds, Color color, bool wrap = false)
         {
             using (var format = new StringFormat())
@@ -89,14 +85,14 @@ namespace WindowWheel
             return Math.Max(0, 2 * (half - (int)(5 * layout.Scale)));
         }
 
-        internal static void DrawIcon(Graphics g, WindowEntry entry, Rectangle rect, bool selected)
+        internal static void DrawIcon(Graphics g, WindowEntry entry, Rectangle rect, bool selected, bool dark = false)
         {
-            if (!selected && entry.NeedsBackdrop)
+            if (!selected && entry.NeedsBackdrop(dark))
             {
                 int inset = Math.Max(2, rect.Width/12);
                 int d = rect.Width/2;
                 using (var path = new GraphicsPath())
-                using (var brush = new SolidBrush(Color.FromArgb(49,67,93)))
+                using (var brush = new SolidBrush(dark ? Color.FromArgb(235,233,255) : Color.FromArgb(49,67,93)))
                 {
                     path.AddArc(rect.Left,rect.Top,d,d,180,90);
                     path.AddArc(rect.Right-d,rect.Top,d,d,270,90);
@@ -110,17 +106,17 @@ namespace WindowWheel
             g.DrawImage(entry.Image,rect);
         }
 
-        private static void DrawPager(Graphics g, WheelLayout layout, Font font, int hover)
+        private static void DrawPager(Graphics g, WheelLayout layout, Font font, int hover, WheelTheme theme)
         {
             int r=(int)layout.Radius;
             foreach (int direction in new[] {-1,1})
             {
                 Rectangle b=layout.PageButton(direction);
                 bool hot=direction==hover;
-                using (var background=new SolidBrush(hot ? Blue : Color.FromArgb(222,234,252)))
+                using (var background=new SolidBrush(hot ? theme.ActiveBottom : theme.Button))
                     g.FillEllipse(background,b);
                 float x=b.Left+b.Width*.5f, y=b.Top+b.Height*.5f, t=b.Height*.14f;
-                using (var pen = new Pen(hot ? Color.White : Blue,Math.Max(1.5f,1.9f*layout.Scale)))
+                using (var pen = new Pen(hot ? Color.White : theme.Accent,Math.Max(1.5f,1.9f*layout.Scale)))
                 {
                     pen.StartCap=pen.EndCap=LineCap.Round;
                     pen.LineJoin=LineJoin.Round;
@@ -131,36 +127,63 @@ namespace WindowWheel
             var next=layout.PageButton(1);
             int half=next.Left-r;
             Caption(g,string.Format("{0} / {1}",layout.Page+1,layout.Pages),font,
-                new Rectangle(r-half,next.Top,half*2,next.Height),Muted);
+                new Rectangle(r-half,next.Top,half*2,next.Height),theme.Muted);
         }
 
-        private static void DrawSwitch(Graphics g, WheelLayout layout, bool hot)
+        private static GraphicsPath Rounded(float x, float y, float w, float h, float radius)
         {
-            Rectangle rect = layout.CenterIcon;
+            var path = new GraphicsPath();
+            float d = 2 * radius;
+            path.AddArc(x,y,d,d,180,90);
+            path.AddArc(x+w-d,y,d,d,270,90);
+            path.AddArc(x+w-d,y+h-d,d,d,0,90);
+            path.AddArc(x,y+h-d,d,d,90,90);
+            path.CloseFigure();
+            return path;
+        }
+
+        internal static void DrawSwitch(Graphics g, Rectangle rect, WheelTheme theme, bool hot)
+        {
+            GraphicsState state = g.Save();
+            g.TranslateTransform(rect.Left, rect.Top);
+            g.ScaleTransform(rect.Width / 100f, rect.Height / 100f);
             if (hot)
+                using (var halo = new SolidBrush(theme.Button)) g.FillEllipse(halo, -14,-14,128,128);
+            if (theme.Dark)
             {
-                var halo = rect;
-                int pad = (int)Math.Round(layout.Hub * .065);
-                halo.Inflate(pad, pad);
-                using (var fill = new SolidBrush(Color.FromArgb(216, 233, 255))) g.FillEllipse(fill, halo);
+                using (var tiles = new SolidBrush(theme.Accent))
+                for (int i = 0; i < 4; i++)
+                    using (var tile = Rounded(4 + (i%2)*50, 4 + (i/2)*50, 40, 40, 8))
+                        g.FillPath(tiles, tile);
             }
-            WheelLogo.Draw(g, rect);
-            // A small vector badge keeps the logo recognisable at every DPI.
-            float d = rect.Width * .48f, x = rect.Right - d * .77f, y = rect.Bottom - d * .82f;
-            using (var fill = new SolidBrush(hot ? Blue : Ink))
-            using (var pen = new Pen(Color.White, d * .075f))
+            else
             {
-                g.FillEllipse(fill, x, y, d, d);
-                g.DrawEllipse(pen, x, y, d, d);
-                pen.StartCap = pen.EndCap = LineCap.Round;
-                pen.LineJoin = LineJoin.Round;
-                foreach (int sign in new[] { -1, 1 })
+                using (var back = Rounded(24, 8, 72, 58, 7))
+                using (var front = Rounded(4, 28, 72, 58, 7))
+                using (var outline = new Pen(theme.Accent, 8))
+                using (var gap = new Pen(theme.HubTop, 16))
+                using (var paper = new SolidBrush(theme.HubTop))
                 {
-                    float cx = x + d * .5f, cy = y + d * (.5f - sign * .105f), u = sign * d * .235f;
-                    g.DrawLines(pen, new[] { new PointF(cx-u, cy), new PointF(cx+u, cy),
-                        new PointF(cx+u*.39f, cy-u*.61f) });
+                    g.DrawPath(outline, back);
+                    g.FillPath(paper, front);
+                    g.DrawPath(gap, front);
+                    g.DrawPath(outline, front);
                 }
             }
+            using (var fill = new SolidBrush(theme.Badge))
+            using (var pen = new Pen(Color.White, 4))
+            {
+                const float x = 94, y = 83;
+                g.FillEllipse(fill, x-24,y-24,48,48);
+                g.DrawEllipse(pen, x-24,y-24,48,48);
+                pen.StartCap = pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                g.DrawLine(pen, x-13,y,x+13,y);
+                foreach (int sign in new[] { -1, 1 })
+                    g.DrawLines(pen, new[] { new PointF(x+sign*6, y-7), new PointF(x+sign*13, y),
+                        new PointF(x+sign*6, y+7) });
+            }
+            g.Restore(state);
         }
 
         // Report clipping using the same font and sector bounds as the label.
@@ -174,11 +197,12 @@ namespace WindowWheel
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.Clear(WheelFrame.Rim);
-            using (var lineBrush=new SolidBrush(Gap))
+            var theme = WheelTheme.For(shortcuts);
+            g.Clear(theme.Rim);
+            using (var lineBrush=new SolidBrush(theme.Gap))
                 g.FillEllipse(lineBrush,Circle(layout,r-4.3f*s));
-            using (var normal = new LinearGradientBrush(Circle(layout,r),Color.White,Color.FromArgb(244,248,254),90f))
-            using (var center = new LinearGradientBrush(Circle(layout,h),Color.White,Color.FromArgb(231,240,253),90f))
+            using (var normal = new LinearGradientBrush(Circle(layout,r),theme.Top,theme.Bottom,90f))
+            using (var center = new LinearGradientBrush(Circle(layout,h),theme.HubTop,theme.HubBottom,90f))
             using (var label = LabelFont((layout.DoubleRing ? 13 : 14)*s, false))
             using (var heading = LabelFont(15*s, true))
             using (var small = LabelFont(13*s, false))
@@ -193,7 +217,7 @@ namespace WindowWheel
                         {
                             var bounds=wedge.GetBounds();
                             bounds.Inflate(2,2);
-                            using (var active=new LinearGradientBrush(bounds,Color.FromArgb(46,136,246),Color.FromArgb(16,79,194),65f))
+                            using (var active=new LinearGradientBrush(bounds,theme.ActiveTop,theme.ActiveBottom,65f))
                                 g.FillPath(active,wedge);
                         }
                         else g.FillPath(normal,wedge);
@@ -207,14 +231,14 @@ namespace WindowWheel
                     int w = LabelWidth(layout,i,x,labelTop,line);
                     bool fits = w >= 2.2*label.Size;
                     var iconBounds = new Rectangle(x-icon/2, fits ? top : y-icon/2, icon, icon);
-                    DrawIcon(g,items[i],iconBounds,hot);
+                    DrawIcon(g,items[i],iconBounds,hot,shortcuts);
                     if (hot) clipped = !fits || g.MeasureString(items[i].Title,label).Width > w;
                     if (fits)
-                        Caption(g,items[i].Title,label,new Rectangle(x-w/2,labelTop,w,line),hot ? Color.White : Ink);
+                        Caption(g,items[i].Title,label,new Rectangle(x-w/2,labelTop,w,line),hot ? Color.White : theme.Text);
                 }
-                g.FillEllipse(Brushes.White, Circle(layout,layout.Hub + 2*s));
+                using (var border = new SolidBrush(theme.Top)) g.FillEllipse(border, Circle(layout,layout.Hub + 2*s));
                 g.FillEllipse(center, Circle(layout,layout.Hub));
-                using (var rim = new Pen(Color.FromArgb(213,226,244),Math.Max(1f,s)))
+                using (var rim = new Pen(theme.HubEdge,Math.Max(1f,s)))
                     g.DrawEllipse(rim, Circle(layout,layout.Hub));
 
                 bool highlighted = selected >= 0;
@@ -226,13 +250,12 @@ namespace WindowWheel
                     using (var frame=new SolidBrush(Color.FromArgb(213,225,240)))
                         g.FillRectangle(frame,preview);
                 }
-                else if (highlighted) DrawIcon(g,entry,layout.CenterIcon,false);
-                else DrawSwitch(g,layout,hoverSwitch);
-                string switchHint = shortcuts ? "点击图标切到窗口" : "点击图标切到快捷方式";
+                else if (highlighted) DrawIcon(g,entry,layout.CenterIcon,false,shortcuts);
+                else DrawSwitch(g,layout.CenterIcon,theme,hoverSwitch);
+                string switchHint = shortcuts ? "点击切换到窗口" : "点击切换到快捷方式";
                 string empty = shortcuts ? "请在设置中添加快捷方式" : "没有可切换的窗口";
                 string title = highlighted ? entry.Title : (layout.Total == 0 ? empty :
-                    layout.Total + (shortcuts ? " 个快捷方式" : " 个窗口"));
-                if (hoverSwitch && layout.Pages > 1) title = switchHint;
+                    (shortcuts ? "自定义快捷方式" : "已打开的窗口"));
                 string hint = highlighted ? (shortcuts ? "左键打开" : entry.Minimized ? "左键恢复窗口" : "左键切换") :
                     switchHint;
                 bool wrap = highlighted && g.MeasureString(title,heading).Width > h*1.74f;
@@ -240,12 +263,12 @@ namespace WindowWheel
                 int titleY = r + (int)(h * (highlighted && layout.Pages==1 ? .13f : .01f));
                 int titleH = (int)(h*(wrap ? .37f : .25f));
                 using (var reduced = LabelFont(13*s,true))
-                    Caption(g,title,wrap ? reduced : heading,new Rectangle(r-titleWidth/2,titleY,titleWidth,titleH),Ink,wrap);
+                    Caption(g,title,wrap ? reduced : heading,new Rectangle(r-titleWidth/2,titleY,titleWidth,titleH),theme.Text,wrap);
                 if (layout.Pages > 1)
-                    DrawPager(g,layout,small,hoverPage);
+                    DrawPager(g,layout,small,hoverPage,theme);
                 else
-                        Caption(g,hint,small,new Rectangle(r-h*3/4,titleY+titleH+(int)(h*.025f),h*3/2,(int)(h*.2f)),
-                            hoverSwitch ? Blue : Muted);
+                    Caption(g,hint,small,new Rectangle(r-h*3/4,titleY+titleH+(int)(h*.025f),h*3/2,(int)(h*.2f)),
+                        highlighted ? theme.Muted : theme.Accent);
             }
             return clipped;
         }

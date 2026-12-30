@@ -34,7 +34,7 @@ internal static partial class Checks
             Verify(chord.Consume(msg, button, mods, keys, out open) &&
                 chord.Consume(msg+1, button, mods, keys, out open) && !open, "mouse up first");
         }
-        var keyboard = new WheelHotkeys(Keys.Shift | Keys.Control, Keys.F7, Keys.Space);
+        var keyboard = new WheelHotkeys(Keys.Shift | Keys.Control, Keys.F7);
         Verify(!keyboard.IsMouse && keyboard.RegistrationFlags == 0x4006, "keyboard registration flags");
         Verify(!chord.Consume(Chord.RightDown, Keys.RButton, Keys.Control, keyboard, out open), "old activation removed");
     }
@@ -56,7 +56,7 @@ internal static partial class Checks
             foreach (bool start in new[]{false,true})
             {
                 var settings = new WheelSettings(new RingOptions(1,1), start, links,
-                    new WheelHotkeys(Keys.Control | Keys.Shift, Keys.MButton, Keys.Tab));
+                    new WheelHotkeys(Keys.Control | Keys.Shift, Keys.MButton));
                 wheel.Configure(settings);
                 wheel.OpenAt(origin, true);
                 Verify(wheel.ShowingShortcuts == start, "open with saved mode");
@@ -69,13 +69,8 @@ internal static partial class Checks
                     SendMessage(wheel.Handle,0x101,(IntPtr)key,IntPtr.Zero);
                 }
                 Verify(wheel.Visible, "held opening modifiers survive switch");
-                PostMessage(wheel.Handle,0x100,(IntPtr)Keys.Tab,(IntPtr)1);
-                Pump(60);
-                Verify(wheel.Visible && wheel.ShowingShortcuts == start, "switch via Tab without dismissing");
-                PostMessage(wheel.Handle,0x100,(IntPtr)Keys.Tab,(IntPtr)0x40000001);
-                PostMessage(wheel.Handle,0x101,(IntPtr)Keys.Tab,IntPtr.Zero);
-                Pump(40);
-                Verify(wheel.Visible && wheel.ShowingShortcuts == start, "holding Tab does not switch repeatedly");
+                clickCenter();
+                Verify(wheel.Visible && wheel.ShowingShortcuts == start, "click to switch back");
                 clickCenter();
                 SendMessage(wheel.Handle,0x100,(IntPtr)Keys.Escape,IntPtr.Zero);
                 Verify(!wheel.Visible, "Esc after temporary switch");
@@ -124,7 +119,7 @@ internal static partial class Checks
             Mouse(wheel, 0x201, blank, 1);
             Verify(!wheel.Visible, "blank hub space still cancels");
 
-            var keys = new WheelSettings(null, true, links, new WheelHotkeys(Keys.Control | Keys.Shift | Keys.Alt, Keys.F9, Keys.Space));
+            var keys = new WheelSettings(null, true, links, new WheelHotkeys(Keys.Control | Keys.Shift | Keys.Alt, Keys.F9));
             wheel.Configure(keys);
             bool saved = false;
             try { other.Configure(keys, () => saved = true); Verify(false, "in use binding rejected"); }
@@ -136,7 +131,7 @@ internal static partial class Checks
             PostMessage(wheel.Handle,0x100,(IntPtr)Keys.Space,(IntPtr)1);
             PostMessage(wheel.Handle,0x101,(IntPtr)Keys.Space,IntPtr.Zero);
             Pump(60);
-            Verify(wheel.Visible && !wheel.ShowingShortcuts, "character switch key does not dismiss");
+            Verify(!wheel.Visible && wheel.ShowingShortcuts, "former switch key dismisses instead of toggling");
             wheel.Cancel();
             wheel.Configure(new WheelSettings());
             try { other.Configure(keys, delegate { throw new IOException(); }); Verify(false, "save error expected"); }

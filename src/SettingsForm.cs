@@ -20,7 +20,7 @@ namespace WindowWheel
         private readonly List<WindowEntry> windows, shortcuts;
         private readonly RadioButton windowMode, shortcutMode;
         private readonly NumericUpDown inner, outer;
-        private readonly ComboBox modifiers, openKey, switchKey;
+        private readonly HotkeyRecorder recorder;
         private readonly ListBox list;
         private readonly Label help, capacity, pageText, empty;
         private readonly Button add, rename, up, down, remove, previous, next, save;
@@ -28,6 +28,7 @@ namespace WindowWheel
         private WheelLayout layout;
         private bool selecting;
         internal event Action<WheelSettings> Apply;
+        internal event Action<bool> RecordingChanged;
 
         private sealed class Surface : Panel
         {
@@ -122,23 +123,12 @@ namespace WindowWheel
 
             var keys = Place(this, new Surface { BackColor = Color.White }, 18, 486, 728, 102);
             TextAt(keys, "快捷键", 18, 9, 68, 32, true);
-            TextAt(keys, "点击中心图标或按切换键，只改变本次轮盘内容。", 94, 9, 466, 32);
+            TextAt(keys, "点击录入框，按下组合键。按 Esc 取消录入。", 94, 9, 466, 32);
             TextAt(keys, "打开轮盘", 18, 50, 74, 30);
-            modifiers = KeyList(keys, "打开轮盘组合键", 94, 160, WheelHotkeys.ModifiersList, settings.Hotkeys.Modifiers);
-            TextAt(keys, "+", 254, 49, 24, 30).TextAlign = ContentAlignment.MiddleCenter;
-            openKey = KeyList(keys, "打开轮盘按键", 278, 145, WheelHotkeys.OpenKeys, settings.Hotkeys.OpenKey);
-            TextAt(keys, "切换内容", 448, 50, 74, 30);
-            switchKey = KeyList(keys, "切换内容按键", 524, 186, WheelHotkeys.SwitchKeys, settings.Hotkeys.SwitchKey);
-            EventHandler refreshGesture = delegate { gesture.Text = Hotkeys.OpenLabel + "   打开轮盘"; };
-            modifiers.SelectedIndexChanged += refreshGesture;
-            openKey.SelectedIndexChanged += refreshGesture;
-            refreshGesture(this, EventArgs.Empty);
-            Command(keys, "恢复默认快捷键", 570, 7, 140, delegate {
-                var defaults = new WheelHotkeys();
-                modifiers.SelectedItem = defaults.Modifiers;
-                openKey.SelectedItem = defaults.OpenKey;
-                switchKey.SelectedItem = defaults.SwitchKey;
-            });
+            recorder = Place(keys, new HotkeyRecorder(settings.Hotkeys), 94, 46, 305, 38);
+            var feedback = TextAt(keys, "", 416, 42, 296, 46);
+            feedback.AccessibleName = "快捷键检测结果";
+            Command(keys, "恢复默认快捷键", 570, 7, 140, recorder.ResetBinding);
 
             Command(this, "恢复默认数量", 18, 605, 130, delegate {
                 var defaults = new RingOptions();
@@ -154,6 +144,19 @@ namespace WindowWheel
             save.FlatAppearance.MouseDownBackColor = Color.FromArgb(12, 66, 146);
             CancelButton = cancel;
             AcceptButton = save;
+            Action refreshGesture = delegate {
+                if (RecordingChanged != null) RecordingChanged(recorder.Recording);
+                gesture.Text = recorder.Value.OpenLabel + "   打开轮盘";
+                feedback.ForeColor = recorder.Error != null ? Color.FromArgb(187,40,58) :
+                    recorder.Recording ? Blue : recorder.Value.IsMouse ? Muted : Color.FromArgb(15,118,82);
+                feedback.Text = recorder.Error ?? (recorder.Recording ? "按住 Ctrl、Alt 或 Shift，再按键盘或鼠标键。" :
+                    recorder.Value.IsMouse ? "鼠标组合无法自动检测其他软件的占用。" :
+                    recorder.Value.SameAs(settings.Hotkeys) ? "已启用当前快捷键" : "未发现全局快捷键冲突");
+                UpdateSaveButton();
+            };
+            recorder.Changed += refreshGesture;
+            Deactivate += delegate { recorder.CancelRecording(); };
+            refreshGesture();
 
             shortcutMode.Checked = settings.UseShortcuts;
             windowMode.Checked = !settings.UseShortcuts;
@@ -231,21 +234,11 @@ namespace WindowWheel
             }, x + 47, 51, 78, 30);
         }
 
-        private static ComboBox KeyList(Control parent, string label, int x, int width, Keys[] options, Keys current)
+        private void UpdateSaveButton()
         {
-            var combo = Place(parent, new ComboBox {
-                AccessibleName = label, DropDownStyle = ComboBoxStyle.DropDownList,
-                FormattingEnabled = true, MaxDropDownItems = 12
-            }, x, 53, width, 30);
-            combo.Format += (s, e) => e.Value = WheelHotkeys.Label((Keys)e.ListItem);
-            foreach (Keys option in options) combo.Items.Add(option);
-            combo.SelectedItem = current;
-            return combo;
-        }
-
-        private WheelHotkeys Hotkeys
-        {
-            get { return new WheelHotkeys((Keys)modifiers.SelectedItem, (Keys)openKey.SelectedItem, (Keys)switchKey.SelectedItem); }
+            save.Enabled = recorder.CanSave && (!shortcutMode.Checked || shortcuts.Count > 0);
+            save.BackColor = save.Enabled ? Blue : Edge;
+            save.FlatAppearance.BorderColor = save.BackColor;
         }
         private List<WindowEntry> Items { get { return shortcutMode.Checked ? shortcuts : windows; } }
         private RingOptions Rings { get { return new RingOptions((int)inner.Value, (int)outer.Value); } }
@@ -270,9 +263,7 @@ namespace WindowWheel
             empty.Bounds = list.Bounds;
             list.Visible = Items.Count != 0;
             empty.Visible = Items.Count == 0;
-            save.Enabled = !manual || shortcuts.Count > 0;
-            save.BackColor = save.Enabled ? Blue : Edge;
-            save.FlatAppearance.BorderColor = save.BackColor;
+            UpdateSaveButton();
             UpdatePage(SelectedPage());
         }
 
@@ -326,9 +317,11 @@ namespace WindowWheel
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            using (var baseBrush = new SolidBrush(Edge))
-            using (var normal = new SolidBrush(Color.FromArgb(245, 249, 255)))
-            using (var active = new SolidBrush(Blue))
+            var theme = WheelTheme.For(shortcutMode.Checked);
+            using (var baseBrush = new SolidBrush(theme.Gap))
+            using (var normal = new SolidBrush(theme.Bottom))
+            using (var active = new SolidBrush(theme.ActiveTop))
+            using (var hub = new SolidBrush(theme.HubTop))
             {
                 int d = layout.Diameter, r = d / 2, h = (int)layout.Hub;
                 g.FillEllipse(baseBrush, 1, 1, d - 2, d - 2);
@@ -340,12 +333,12 @@ namespace WindowWheel
                         g.FillPath(selected ? active : normal, path);
                     Point p = Point.Round(layout.Polar((sector.Min + sector.Max) / 2, sector.Angle));
                     int side = (int)Math.Min((sector.Max - sector.Min) * .61, (sector.Min + sector.Max) * .006 * sector.Arc);
-                    WheelPainter.DrawIcon(g, Items[i], new Rectangle(p.X-side/2,p.Y-side/2,side,side), selected);
+                    WheelPainter.DrawIcon(g, Items[i], new Rectangle(p.X-side/2,p.Y-side/2,side,side), selected, theme.Dark);
                 }
-                g.FillEllipse(Brushes.White, r-h, r-h, 2*h, 2*h);
-                WheelLogo.Draw(g, new Rectangle(r-h/3, r-h*2/3, 2*h/3, 2*h/3));
+                g.FillEllipse(hub, r-h, r-h, 2*h, 2*h);
+                WheelPainter.DrawSwitch(g, new Rectangle(r-h/3, r-h*2/3, 2*h/3, 2*h/3), theme, false);
                 TextRenderer.DrawText(g, layout.Count + " 项", Font, new Rectangle(r-h, r, 2*h, h*3/4),
-                    Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
         }
 
@@ -427,8 +420,14 @@ namespace WindowWheel
 
         private void SaveSettings()
         {
-            var value = new WheelSettings(Rings, shortcutMode.Checked, shortcuts.Select(entry => entry.Shortcut), Hotkeys);
+            if (!save.Enabled) return;
+            var value = new WheelSettings(Rings, shortcutMode.Checked, shortcuts.Select(entry => entry.Shortcut), recorder.Value);
             try { if (Apply != null) Apply(value); }
+            catch (InvalidOperationException error)
+            {
+                recorder.Reject(error.Message);
+                return;
+            }
             catch (Exception error)
             {
                 MessageBox.Show(this, "无法保存设置。\r\n" + error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);

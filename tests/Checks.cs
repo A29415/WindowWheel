@@ -91,8 +91,27 @@ internal static partial class Checks
                     if(c.R>65 && c.R<190 && c.G<235) ++blend;
                 }
                 Console.WriteLine("Center @ "+dpi+" DPI: blue="+solid+", white="+white+", edge="+blend);
-                Verify(solid>radius*radius && white>radius*radius/2,"sharp blue and white fills at "+dpi+" DPI");
-                Verify(blend>radius*2 && blend<radius*12,"fine antialiased edges at "+dpi+" DPI");
+                Verify(solid>radius*radius*.65 && white>radius*radius*.06,"window outlines and switch badge at "+dpi+" DPI");
+                Verify(blend>radius*2 && blend<radius*14,"fine antialiased edges at "+dpi+" DPI");
+                Color light = bitmap.GetPixel(r,r-h*4/5);
+                Verify(bitmap.GetPixel(r,r-h-12).R > 225 && light.R > 210, "pale window ring and hub");
+                WheelPainter.Draw(g,w,entries,-1,false,0,true);
+                using (var hub=bitmap.Clone(new Rectangle(r-h,r-h,h*2,h*2),bitmap.PixelFormat))
+                    hub.Save("build/center-dark-"+dpi+".png");
+                Verify(bitmap.GetPixel(r,r-h-12).R < 70 && bitmap.GetPixel(r,r-h*4/5).R < 110, "dark shortcut ring and hub");
+                var rect = w.CenterIcon;
+                for (int i=0;i<4;i++)
+                {
+                    var tile = bitmap.GetPixel(rect.X + rect.Width * (i%2==0?24:66)/100,
+                        rect.Y + rect.Height * (i<2?24:66)/100);
+                    Verify(tile.B > 210 && tile.B > tile.R + 28, "lavender grid tile");
+                }
+                var spot = new Point(r,r-h-(int)(24*w.Scale));
+                WheelPainter.Draw(g,w,entries,0,false);
+                Color blue = bitmap.GetPixel(spot.X,spot.Y);
+                WheelPainter.Draw(g,w,entries,0,false,0,true);
+                Color purple = bitmap.GetPixel(spot.X,spot.Y);
+                Verify(blue.B > blue.R + 110 && purple.R > blue.R + 40 && purple.B > purple.R + 55, "different hover colors");
             }
             foreach(var item in entries) item.Dispose();
         }

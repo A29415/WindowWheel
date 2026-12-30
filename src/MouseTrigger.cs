@@ -71,6 +71,7 @@ namespace WindowWheel
         private readonly Thread thread;
         private readonly Chord chord = new Chord();
         internal volatile WheelHotkeys Binding = new WheelHotkeys();
+        internal volatile bool Recording;
         private readonly ManualResetEvent ready = new ManualResetEvent(false);
         private uint threadId;
         private int error;
@@ -108,7 +109,7 @@ namespace WindowWheel
                 Keys button = Chord.Button(message, message == 0x20b || message == 0x20c ? Marshal.ReadInt32(l, 8) >> 16 : 0);
                 WheelHotkeys binding = Binding;
                 Keys held = Keys.None;
-                if (button == binding.OpenKey && Chord.IsDown(message) &&
+                if (!Recording && button == binding.OpenKey && Chord.IsDown(message) &&
                     !WheelHotkeys.IsDown(Keys.LWin) && !WheelHotkeys.IsDown(Keys.RWin))
                     held = WheelHotkeys.HeldModifiers();
                 bool open;

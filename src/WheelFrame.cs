@@ -12,7 +12,7 @@ namespace WindowWheel
     // the opaque part of this click-through, per-pixel alpha background.
     internal sealed class WheelFrame : NativeWindow, IDisposable
     {
-        internal static readonly Color Rim = Color.FromArgb(250,252,255);
+        private WheelTheme renderedTheme;
         private int diameter;
         private float renderedScale;
         private const int WS_EX_LAYERED = 0x80000, WS_EX_TRANSPARENT = 0x20, WS_EX_TOPMOST = 8;
@@ -32,8 +32,9 @@ namespace WindowWheel
 
         internal static int Margin(WheelLayout layout) { return (int)Math.Ceiling(28*layout.Scale); }
 
-        internal static Bitmap Render(WheelLayout layout)
+        internal static Bitmap Render(WheelLayout layout, bool shortcuts = false)
         {
+            WheelTheme theme = WheelTheme.For(shortcuts);
             int d=layout.Diameter, p=Margin(layout);
             float scale=layout.Scale;
             var image=new Bitmap(d+2*p,d+2*p,PixelFormat.Format32bppPArgb);
@@ -54,14 +55,14 @@ namespace WindowWheel
                     using (var tight=new SolidBrush(Color.FromArgb(3+(5-i)*2,7,26,56)))
                         g.FillEllipse(tight,p-spread,p-spread+scale,d+spread*2,d+spread*2);
                 }
-                using (var fill=new SolidBrush(Rim)) g.FillEllipse(fill,p,p,d,d);
-                using (var edge=new Pen(Color.FromArgb(115,255,255,255),Math.Max(1,scale)))
+                using (var fill=new SolidBrush(theme.Rim)) g.FillEllipse(fill,p,p,d,d);
+                using (var edge=new Pen(shortcuts ? theme.Rim : Color.FromArgb(128,109,165,242),Math.Max(1,scale)))
                     g.DrawEllipse(edge,p+.5f,p+.5f,d-1f,d-1f);
             }
             return image;
         }
 
-        internal void Place(Form wheel, WheelLayout layout)
+        internal void Place(WheelForm wheel, WheelLayout layout)
         {
             if (layout==null || !wheel.Visible || wheel.IsDisposed) return;
             try { PositionBehind(wheel,layout); }
@@ -74,7 +75,7 @@ namespace WindowWheel
             }
         }
 
-        private void PositionBehind(Form wheel, WheelLayout layout)
+        private void PositionBehind(WheelForm wheel, WheelLayout layout)
         {
             if (Handle==IntPtr.Zero)
                 CreateHandle(new CreateParams {
@@ -84,9 +85,10 @@ namespace WindowWheel
                 });
             int pad=Margin(layout);
             var location=new Point(wheel.Left-pad,wheel.Top-pad);
-            if (diameter!=layout.Diameter || renderedScale!=layout.Scale)
+            WheelTheme theme = WheelTheme.For(wheel.ShowingShortcuts);
+            if (diameter!=layout.Diameter || renderedScale!=layout.Scale || renderedTheme!=theme)
             {
-                using (var image=Render(layout))
+                using (var image=Render(layout, wheel.ShowingShortcuts))
                 {
                     IntPtr bitmap=image.GetHbitmap(Color.FromArgb(0));
                     IntPtr memory=CreateCompatibleDC(IntPtr.Zero);
@@ -100,6 +102,7 @@ namespace WindowWheel
                             throw new Win32Exception(Marshal.GetLastWin32Error());
                         diameter=layout.Diameter;
                         renderedScale=layout.Scale;
+                        renderedTheme=theme;
                     }
                     finally
                     {

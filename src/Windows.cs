@@ -135,24 +135,26 @@ namespace WindowWheel
         }
 
         private bool? lightIcon;
-        internal bool NeedsBackdrop
+        private bool darkIcon;
+        internal bool NeedsBackdrop(bool darkSurface)
         {
-            get
+            if (!lightIcon.HasValue)
             {
-                if (lightIcon.HasValue) return lightIcon.Value;
                 Bitmap bitmap = Image;
                 int step = Math.Max(1, Math.Max(bitmap.Width,bitmap.Height)/32);
-                int white = 0, visible = 0;
+                int white = 0, dark = 0, visible = 0;
                 for (int y=0; y<bitmap.Height; y+=step)
                 for (int x=0; x<bitmap.Width; x+=step)
                 {
                     Color color = bitmap.GetPixel(x,y);
                     visible += color.A;
                     if (color.R >= 200 && color.G >= 200 && color.B >= 200) white += color.A;
+                    if (color.R <= 95 && color.G <= 95 && color.B <= 105) dark += color.A;
                 }
                 lightIcon = visible > 0 && white >= .72 * visible;
-                return lightIcon.Value;
+                darkIcon = visible > 0 && dark >= .72 * visible;
             }
+            return darkSurface ? darkIcon : lightIcon.Value;
         }
 
         private Bitmap ReadIcon()

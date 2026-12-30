@@ -117,12 +117,12 @@ namespace WindowWheel
         private static WheelHotkeys ReadHotkeys(XElement element)
         {
             if (element == null) return new WheelHotkeys();
-            Keys modifiers, open, change;
+            // v1.5 also stored a switch key. Only the opening gesture is used now.
+            Keys modifiers, open;
             if (Enum.TryParse((string)element.Attribute("modifiers"), out modifiers) &&
-                Enum.TryParse((string)element.Attribute("open"), out open) &&
-                Enum.TryParse((string)element.Attribute("switch"), out change))
+                Enum.TryParse((string)element.Attribute("open"), out open))
             {
-                try { return new WheelHotkeys(modifiers, open, change); }
+                try { return new WheelHotkeys(modifiers, open); }
                 catch (ArgumentException) { }
             }
             // A malformed shortcut must not discard the user's list or ring sizes.
@@ -150,7 +150,7 @@ namespace WindowWheel
             var root = new XElement("WindowWheel", new XAttribute("inner", Rings.Inner),
                 new XAttribute("outer", Rings.Outer), new XAttribute("useShortcuts", UseShortcuts),
                 new XElement("Hotkeys", new XAttribute("modifiers", Hotkeys.Modifiers),
-                    new XAttribute("open", Hotkeys.OpenKey), new XAttribute("switch", Hotkeys.SwitchKey)),
+                    new XAttribute("open", Hotkeys.OpenKey)),
                 Shortcuts.Select(item => new XElement("Shortcut", new XAttribute("path", item.FilePath),
                     new XAttribute("name", item.Name))));
             // Keep the previous file intact if writing or replacing the new one fails.
