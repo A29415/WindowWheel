@@ -1,10 +1,21 @@
 # WindowWheel · 窗口轮盘
 
-在 Windows 10 / 11 上，用 **Ctrl + 鼠标右键** 打开轮盘。你可以在已打开的窗口之间切换，也可以把常用程序固定在轮盘上。单击左键打开选中的项目，按 **Esc** 取消。
+在 Windows 10 / 11 上，默认用 **Ctrl + 鼠标右键** 打开轮盘。左键单击扇区切换窗口或打开应用，单击中心图标临时切换轮盘内容，按 **Esc** 取消。
 
-[下载 v1.4.0](https://github.com/A29415/WindowWheel/releases/tag/v1.4.0) · [安装与启动](#安装与启动) · [设置轮盘](#设置轮盘) · [切换窗口](#切换窗口)
+[下载已发布版本](https://github.com/A29415/WindowWheel/releases/latest) · [安装与启动](#安装与启动) · [设置轮盘](#设置轮盘) · [更改快捷键](#更改快捷键) · [切换窗口](#切换窗口)
 
 ![双击 WindowWheel.exe 启动，按住 Ctrl 单击鼠标右键打开轮盘，移至目标扇区后单击左键](docs/images/quick-start.png)
+
+## v1.5.0 更新内容
+
+- **临时切换轮盘内容**。点击中心带双箭头的蓝色图标，可以在「已打开的窗口」和「自定义快捷方式」之间来回切换。每次切换从第一页开始，切回窗口时会刷新列表。选择项目或取消后，下次打开仍显示设置里的默认内容。
+- **自定义快捷键**。可以更改打开轮盘的全局组合键，也可以为切换内容单独指定一个按键。旧版配置可以直接使用，默认仍是 `Ctrl + 鼠标右键` 打开、点击中心图标切换。
+
+| 已打开的窗口 | 自定义快捷方式 |
+| :---: | :---: |
+| <img src="docs/images/windows-mode.png" width="356" alt="5 个已打开的窗口，中心图标提示切到快捷方式"> | <img src="docs/images/shortcuts-mode.png" width="356" alt="3 个自定义快捷方式，中心图标提示切到窗口"> |
+
+例如，要让轮盘平时显示窗口，偶尔用来打开计算器，可以在设置里切到「自定义快捷方式」，添加计算器，再选回「已打开的窗口」并保存。之后点击中心图标即可看到计算器。尚未添加快捷方式时，页面会提示去设置中添加，点击中心图标即可返回。
 
 ## v1.4.0 更新内容
 
@@ -18,22 +29,22 @@
 
 ## 安装与启动
 
-从 [v1.4.0 发布页](https://github.com/A29415/WindowWheel/releases/tag/v1.4.0) 的 **Assets** 中选择一个版本下载。安装版和免安装版使用同一个程序，都依赖 Windows 自带的 .NET Framework 4.x。如已运行旧版，请先从系统托盘选择 **退出窗口轮盘**，再安装或替换程序。升级会保留已保存的设置。
+从 [GitHub Releases](https://github.com/A29415/WindowWheel/releases/latest) 的 **Assets** 中选择一个版本下载。中心切换和自定义快捷键需 v1.5.0 或更高版本。如果发布页仍为旧版，可[从源码构建](#从-git-源码构建)。安装版和免安装版使用同一个程序，都依赖 Windows 自带的 .NET Framework 4.x。如已运行旧版，请先从系统托盘选择 **退出窗口轮盘**，再安装或替换程序。升级会保留已保存的设置。
 
 | 文件 | 适合的场景 |
 | --- | --- |
-| [WindowWheel-Setup.exe](https://github.com/A29415/WindowWheel/releases/download/v1.4.0/WindowWheel-Setup.exe) | 安装到当前用户账户，支持开始菜单、桌面快捷方式和登录自启 |
-| [WindowWheel.exe](https://github.com/A29415/WindowWheel/releases/download/v1.4.0/WindowWheel.exe) | 免安装，下载后直接运行 |
-| [WindowWheel-v1.4.0.zip](https://github.com/A29415/WindowWheel/releases/download/v1.4.0/WindowWheel-v1.4.0.zip) | 免安装版附离线图文说明，解压后可打开 `README.html` |
+| [WindowWheel-Setup.exe](https://github.com/A29415/WindowWheel/releases/latest/download/WindowWheel-Setup.exe) | 安装到当前用户账户，支持开始菜单、桌面快捷方式和登录自启 |
+| [WindowWheel.exe](https://github.com/A29415/WindowWheel/releases/latest/download/WindowWheel.exe) | 免安装，下载后直接运行 |
+| [WindowWheel-v版本号.zip](https://github.com/A29415/WindowWheel/releases/latest) | 免安装版附离线图文说明，解压后可打开 `README.html` |
 
-如需校验文件，可下载 [SHA256SUMS.txt](https://github.com/A29415/WindowWheel/releases/download/v1.4.0/SHA256SUMS.txt)，在下载目录运行 PowerShell 命令 `Get-FileHash .\WindowWheel-Setup.exe -Algorithm SHA256`，将结果与同名文件的记录比对。校验其他文件时替换命令中的文件名即可。
+如需校验文件，可下载同一版本的 [SHA256SUMS.txt](https://github.com/A29415/WindowWheel/releases/latest/download/SHA256SUMS.txt)，在下载目录运行 PowerShell 命令 `Get-FileHash .\WindowWheel-Setup.exe -Algorithm SHA256`，将结果与同名文件的记录比对。校验其他文件时替换命令中的文件名即可。
 
 ### 安装版
 
 1. 如果已经在用免安装版，先右键单击系统托盘的蓝色圆环，选择 **退出窗口轮盘**。
 2. 双击 `WindowWheel-Setup.exe`。向导默认勾选 **创建桌面快捷方式**。如需开机后自动运行，勾选 **登录 Windows 时自动启动**，该选项默认关闭。
 3. 单击 **安装**。程序安装到 `%LOCALAPPDATA%\Programs\WindowWheel`，并添加开始菜单快捷方式。
-4. 保持勾选 **启动 WindowWheel**，单击 **完成**。按 **Ctrl + 鼠标右键** 试用轮盘。
+4. 保持勾选 **启动 WindowWheel**，单击 **完成**。按当前快捷键试用轮盘，默认是 **Ctrl + 鼠标右键**。
 
 ### 免安装版
 
@@ -48,6 +59,18 @@
 右键单击系统托盘的蓝色圆环，选择 **设置…**。当前版本号显示在左上方「轮盘设置」旁。再次选择 **设置…** 会将已打开的设置页带回前台，保留尚未保存的修改。选好模式和数量后单击 **保存设置**，下次打开轮盘即生效。单击 **取消** 放弃本次修改。
 
 ![快捷方式模式的设置页，内圈设为 6，外圈设为 10，9 项在预览里排成内圈 6 项和外圈 3 项](docs/images/settings.png)
+
+### 更改快捷键
+
+在「设置」底部的「快捷键」区域修改，单击 **保存设置** 后立即生效。托盘菜单和图标提示会显示当前的打开方式。
+
+| 操作 | 如何设置 |
+| --- | --- |
+| 打开轮盘 | 选择 `Ctrl`、`Alt`、`Shift` 中的一个或多个，再选鼠标右键、中键、侧键 1 / 2，或键盘上的空格、A–Z、0–9、F1–F11。例如 `Alt + 鼠标中键`、`Ctrl + Shift + F8`。 |
+| 切换内容 | 默认仅点击中心图标。也可选 `Tab`、空格、A–Z、0–9 或 F1–F11，只在轮盘打开时生效。点击中心图标仍然可用。 |
+| 恢复默认快捷键 | 重置这两项，不会修改轮盘模式、每层数量或快捷方式列表。 |
+
+如果新的键盘组合被其他程序占用，保存时会提示更换，原设置继续有效。启动时遇到冲突会暂时使用默认打开方式。忘记快捷键时，双击托盘图标也可以打开轮盘。
 
 ### 选择轮盘内容
 
@@ -84,7 +107,7 @@
 | 16 | 6 | 10 | 无 |
 | 17 | 6 | 10 | 第 17 项从内圈开始 |
 
-模式、每层数量、快捷方式的名称和路径保存在当前用户的 `%LOCALAPPDATA%\WindowWheel\settings.xml`。安装版与免安装版共用这份设置，退出后重新启动仍然有效。
+默认模式、每层数量、快捷键、快捷方式的名称和路径保存在当前用户的 `%LOCALAPPDATA%\WindowWheel\settings.xml`。安装版与免安装版共用这份设置。点击中心图标进行临时切换不会改写配置。
 
 ### 从 Git 源码构建
 
@@ -101,7 +124,7 @@ if ($LASTEXITCODE -eq 0) { .\WindowWheel.exe }
 
 ## 切换窗口
 
-1. **打开轮盘。** 按住 `Ctrl`，单击鼠标右键。可以继续按住 `Ctrl` 选窗，也可以先松开。轮盘靠近屏幕边缘时会自动向内移动。
+1. **打开轮盘。** 默认按住 `Ctrl`，单击鼠标右键。可以继续按住 `Ctrl` 选窗，也可以先松开。轮盘靠近屏幕边缘时会自动向内移动。若当前显示快捷方式，点击中心图标切到窗口。
 2. **确认目标。** 指针所在的扇区会变蓝，圆心显示标题和实时预览。标题末尾有省略号时，在扇区停留约 0.4 秒即可查看完整标题，长路径会自动换行。
 3. **单击左键。** 系统切换到选中的窗口。如果窗口已最小化，系统会先将它恢复。
 
@@ -124,10 +147,11 @@ if ($LASTEXITCODE -eq 0) { .\WindowWheel.exe }
 | --- | --- |
 | 按 `Esc` 或左键单击圆心空白处 | 收起轮盘，保留当前窗口 |
 | 在轮盘内再次单击或双击右键 | 轮盘保持打开，位置不变 |
-| 松开唤出轮盘的 `Ctrl` | 轮盘保持打开 |
-| 松开后重新按 `Ctrl`，或按其他键 | 收起轮盘。轮盘有焦点时，用于关闭的按键不会输入到原窗口 |
+| 按住或松开打开轮盘时用的按键 | 轮盘保持打开 |
+| 点击中心图标或按设置的切换键 | 切换本次内容。按住切换键不会反复切换 |
+| 重新按修饰键，或按其他未设置的键 | 收起轮盘。轮盘有焦点时，用于关闭的按键不会输入到原窗口 |
 | 单击轮盘外部 | 收起轮盘，普通点击会传给下方窗口 |
-| 滚动滚轮、按中键或侧键 | 收起轮盘 |
+| 滚动滚轮、按中键或侧键 | 收起轮盘，正在使用的打开组合键除外 |
 
 ## 退出、更新与卸载
 
@@ -158,6 +182,7 @@ if ($LASTEXITCODE -eq 0) { .\WindowWheel.exe }
 | PowerShell 命令 | 检查内容 |
 | --- | --- |
 | `.\build\Checks.exe --settings` | 设置页首次显示、最小化恢复、版本号、模式切换、快捷方式增删排序、分页预览、取消和保存，不会改写用户配置 |
+| `.\build\Checks.exe --switch` | 双向临时切换、关闭后回到默认模式、空列表、按键重复、分页、键盘组合冲突和保存失败回滚 |
 | `.\tests\tray.ps1` | 验证普通应用的窗口切换、最小化恢复、多窗口选择、托盘唤回、无托盘启动、参数保留，以及微信和 QQ 的模拟客户端 |
 | `.\tests\tray.ps1 -Desktop` | 在上面的测试基础上，用临时 Windows 托盘图标验证单图标调用和多图标防误触，结束后自动移除测试图标 |
 | `.\build\Checks.exe --desktop` | 窗口枚举、鼠标钩子、实时预览、前台切换、最小化恢复、取消、翻页和跨进程选择 |
@@ -166,11 +191,11 @@ if ($LASTEXITCODE -eq 0) { .\WindowWheel.exe }
 | `.\build\Checks.exe --hold` | 长按 Ctrl、按键重复、连续右击及松开后重新按下 Ctrl |
 | `.\build\Checks.exe --desktop --chord` | 通过系统输入队列验证普通右击、Ctrl 加连续右击、松开后再右击扇区与点击轮盘外部 |
 
-- `src/Program.cs` 管理单实例和托盘菜单。`src/MouseTrigger.cs` 在独立线程处理全局鼠标钩子，配对拦截快捷键的右键按下和抬起事件。
+- `src/Program.cs` 管理单实例和托盘菜单。`src/WheelHotkeys.cs` 定义可选按键。`src/MouseTrigger.cs` 在独立线程处理全局鼠标钩子，配对拦截打开组合中鼠标按键的按下和抬起事件。
 - `src/Windows.cs` 枚举顶层窗口，过滤外壳、工具窗口和 DWM 隐藏窗口，按窗口句柄区分应用实例。
 - `src/ShortcutActivation.cs` 解析快捷方式并按程序路径匹配窗口。`src/TrayActivation.cs` 使用应用所属的通知窗口和常见图标 ID 查找托盘按钮，再通过 Windows UI 自动化调用。
 - `src/WheelLayout.cs` 为绘制和点击判定提供统一的扇区坐标，根据显示器工作区和 DPI 调整尺寸。末页按剩余窗口数排布，翻页按钮位置固定。
-- `src/WheelForm.cs` 处理选择、取消和预览。它通过自身的键盘消息处理本次 Ctrl 的重复按下和释放，无需全局键盘钩子。`src/TitleTip.cs` 显示不抢焦点的完整标题提示。
+- `src/WheelForm.cs` 处理选择、临时切换、取消和预览。纯键盘打开组合使用 `RegisterHotKey`，切换键只处理轮盘自身的消息，无需全局键盘钩子。`src/TitleTip.cs` 显示不抢焦点的完整标题提示。
 - `src/WheelPainter.cs` 绘制轮盘，`src/WheelFrame.cs` 绘制可穿透的透明边缘与阴影。`src/WheelLogo.cs` 供圆心标志与托盘图标共用。默认测试会生成 `build/center-96.png`、`build/center-120.png`、`build/center-144.png` 和 `build/center-192.png` 供检查不同缩放比例。
 
 </details>

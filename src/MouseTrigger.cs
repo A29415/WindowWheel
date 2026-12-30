@@ -10,19 +10,40 @@ namespace WindowWheel
     internal sealed class Chord
     {
         internal const int RightDown = 0x204, RightUp = 0x205, RightDoubleClick = 0x206;
-        private bool suppressUp;
+        private int suppressed;
 
-        internal bool Consume(int message, bool control, out bool open)
+        internal static Keys Button(int message, int xButton)
+        {
+            switch (message)
+            {
+                case RightDown: case RightUp: return Keys.RButton;
+                case 0x207: case 0x208: return Keys.MButton;
+                case 0x20b: case 0x20c:
+                    return xButton == 1 ? Keys.XButton1 : xButton == 2 ? Keys.XButton2 : Keys.None;
+                default: return Keys.None;
+            }
+        }
+
+        internal static bool IsDown(int message)
+        {
+            return message == RightDown || message == 0x207 || message == 0x20b;
+        }
+
+        internal bool Consume(int message, Keys button, Keys held, WheelHotkeys binding, out bool open)
         {
             open = false;
-            if (message == RightDown)
+            if (button == Keys.None) return false;
+            int bit = 1 << (int)button;
+            if (IsDown(message))
             {
-                suppressUp = control;
-                open = control;
-                return control;
+                open = button == binding.OpenKey && held == binding.Modifiers;
+                if (open) suppressed |= bit;
+                else suppressed &= ~bit;
+                return open;
             }
-            if (message != RightUp || !suppressUp) return false;
-            suppressUp = false;
+            // Match the release to the intercepted button even after a settings change.
+            if ((suppressed & bit) == 0) return false;
+            suppressed &= ~bit;
             return true;
         }
     }
@@ -49,6 +70,7 @@ namespace WindowWheel
         private readonly IntPtr target;
         private readonly Thread thread;
         private readonly Chord chord = new Chord();
+        internal volatile WheelHotkeys Binding = new WheelHotkeys();
         private readonly ManualResetEvent ready = new ManualResetEvent(false);
         private uint threadId;
         private int error;
@@ -80,22 +102,24 @@ namespace WindowWheel
 
         private IntPtr Hook(int code, IntPtr w, IntPtr l)
         {
-            if (code >= 0 && (w == (IntPtr)Chord.RightDown || w == (IntPtr)Chord.RightUp))
+            if (code >= 0)
             {
-                bool control = w == (IntPtr)Chord.RightDown && (Native.GetAsyncKeyState(17) & 0x8000) != 0;
+                int message = w.ToInt32();
+                Keys button = Chord.Button(message, message == 0x20b || message == 0x20c ? Marshal.ReadInt32(l, 8) >> 16 : 0);
+                WheelHotkeys binding = Binding;
+                Keys held = Keys.None;
+                if (button == binding.OpenKey && Chord.IsDown(message) &&
+                    !WheelHotkeys.IsDown(Keys.LWin) && !WheelHotkeys.IsDown(Keys.RWin))
+                    held = WheelHotkeys.HeldModifiers();
                 bool open;
-                if (chord.Consume(w.ToInt32(), control, out open))
+                if (chord.Consume(message, button, held, binding, out open))
                 {
                     if (open) PostMessage(target, Native.IsWindowVisible(target) ? PressMessage : OpenMessage,
                         (IntPtr)Marshal.ReadInt32(l), (IntPtr)Marshal.ReadInt32(l, 4));
                     return (IntPtr)1;
                 }
-            }
-            // Outside clicks may go to another process without activating it.
-            // Let the UI thread test the circle, and keep ordinary clicks intact.
-            if (code >= 0)
-            {
-                int message=w.ToInt32();
+                // Outside clicks may go to another process without activating it.
+                // Let the UI thread test the circle, and keep ordinary clicks intact.
                 bool checkPosition=message==0x201 || message==Chord.RightDown;
                 if ((checkPosition || DismissesWheel(message)) && Native.IsWindowVisible(target))
                     PostMessage(target,checkPosition ? PressMessage : DismissMessage,

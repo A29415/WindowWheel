@@ -7,6 +7,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Windows.Forms;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -93,21 +94,39 @@ namespace WindowWheel
     internal sealed class WheelSettings
     {
         internal readonly RingOptions Rings;
+        internal readonly WheelHotkeys Hotkeys;
         internal readonly bool UseShortcuts;
         internal readonly ReadOnlyCollection<AppShortcut> Shortcuts;
         internal static readonly string FilePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowWheel", "settings.xml");
 
-        internal WheelSettings(RingOptions rings = null, bool useShortcuts = false, IEnumerable<AppShortcut> shortcuts = null)
+        internal WheelSettings(RingOptions rings = null, bool useShortcuts = false, IEnumerable<AppShortcut> shortcuts = null,
+            WheelHotkeys hotkeys = null)
         {
             Rings = rings ?? new RingOptions();
+            Hotkeys = hotkeys ?? new WheelHotkeys();
             UseShortcuts = useShortcuts;
             Shortcuts = new List<AppShortcut>(shortcuts ?? Enumerable.Empty<AppShortcut>()).AsReadOnly();
         }
 
-        internal List<WindowEntry> Entries(uint pid)
+        internal List<WindowEntry> Entries(uint pid, bool useShortcuts)
         {
-            return UseShortcuts ? Shortcuts.Select(item => new WindowEntry(item)).ToList() : WindowEntry.Collect(pid);
+            return useShortcuts ? Shortcuts.Select(item => new WindowEntry(item)).ToList() : WindowEntry.Collect(pid);
+        }
+
+        private static WheelHotkeys ReadHotkeys(XElement element)
+        {
+            if (element == null) return new WheelHotkeys();
+            Keys modifiers, open, change;
+            if (Enum.TryParse((string)element.Attribute("modifiers"), out modifiers) &&
+                Enum.TryParse((string)element.Attribute("open"), out open) &&
+                Enum.TryParse((string)element.Attribute("switch"), out change))
+            {
+                try { return new WheelHotkeys(modifiers, open, change); }
+                catch (ArgumentException) { }
+            }
+            // A malformed shortcut must not discard the user's list or ring sizes.
+            return new WheelHotkeys();
         }
 
         internal static WheelSettings Load(string path)
@@ -121,7 +140,8 @@ namespace WindowWheel
                 var limits = new RingOptions((int)root.Attribute("inner"), (int)root.Attribute("outer"));
                 var shortcuts = root.Elements("Shortcut").Select(item =>
                     new AppShortcut((string)item.Attribute("path"), (string)item.Attribute("name")));
-                return new WheelSettings(limits, (bool)root.Attribute("useShortcuts"), shortcuts);
+                return new WheelSettings(limits, (bool)root.Attribute("useShortcuts"), shortcuts,
+                    ReadHotkeys(root.Element("Hotkeys")));
             }
         }
 
@@ -129,6 +149,8 @@ namespace WindowWheel
         {
             var root = new XElement("WindowWheel", new XAttribute("inner", Rings.Inner),
                 new XAttribute("outer", Rings.Outer), new XAttribute("useShortcuts", UseShortcuts),
+                new XElement("Hotkeys", new XAttribute("modifiers", Hotkeys.Modifiers),
+                    new XAttribute("open", Hotkeys.OpenKey), new XAttribute("switch", Hotkeys.SwitchKey)),
                 Shortcuts.Select(item => new XElement("Shortcut", new XAttribute("path", item.FilePath),
                     new XAttribute("name", item.Name))));
             // Keep the previous file intact if writing or replacing the new one fails.

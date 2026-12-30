@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace WindowWheel
 {
-    internal sealed class WheelForm : Form
+    internal sealed class WheelForm : Form, IMessageFilter
     {
         private readonly Preview preview = new Preview();
         private readonly WheelFrame frame = new WheelFrame();
@@ -23,13 +24,19 @@ namespace WindowWheel
         private Rectangle workArea;
         private uint dpi;
         private bool closing;
-        private bool openingControlHeld;
+        private Keys heldModifiers, heldOpenKey;
+        private bool pressedSwitch, hoverSwitch;
+        private int hotkeyId;
+        [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hwnd, int id, int modifiers, Keys key);
+        [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hwnd, int id);
         internal event Action<string> Report;
-        internal WheelSettings Settings = new WheelSettings();
+        internal WheelSettings Settings { get; private set; }
+        internal bool ShowingShortcuts { get; private set; }
         internal List<WindowEntry> CurrentWindows() { return WindowEntry.Collect(pid); }
 
         internal WheelForm(Icon icon)
         {
+            Settings = new WheelSettings();
             using (Process p = Process.GetCurrentProcess()) pid = (uint)p.Id;
             Icon = icon;
             Cursor = Cursors.Arrow;
@@ -46,6 +53,14 @@ namespace WindowWheel
                 if (Visible && layout != null && selected >= 0 && titleClipped && layout.Hit(pointer) == selected)
                     tip.Present(this, entries[selected].Title, PointToScreen(pointer), workArea, dpi);
             };
+            Application.AddMessageFilter(this);
+        }
+
+        // Consume our own shortcut messages before TranslateMessage generates
+        // WM_CHAR (e.g. Tab or Space), which would otherwise dismiss the popup.
+        bool IMessageFilter.PreFilterMessage(ref Message message)
+        {
+            return layout != null && IsHandleCreated && message.HWnd == Handle && ConsumeKey(message);
         }
 
         protected override CreateParams CreateParams
@@ -53,36 +68,80 @@ namespace WindowWheel
             get { var cp = base.CreateParams; cp.ExStyle |= Native.WS_EX_TOOLWINDOW; return cp; }
         }
 
-        private void StopTrackingControl()
+        internal void Configure(WheelSettings next, Action persist = null)
         {
-            openingControlHeld = false;
-            Application.Idle -= CheckOpeningControl;
-        }
-
-        private void CheckOpeningControl(object sender, EventArgs e)
-        {
-            // A fast release may have gone to the previously focused window.
-            // Let queued Ctrl messages drain before checking the physical state.
-            Application.Idle -= CheckOpeningControl;
-            if ((Native.GetAsyncKeyState((int)Keys.ControlKey) & 0x8000) == 0)
-                openingControlHeld = false;
-        }
-
-        private bool ConsumeOpeningControl(int message, IntPtr key)
-        {
-            if (!openingControlHeld || (key != (IntPtr)Keys.ControlKey &&
-                key != (IntPtr)Keys.LControlKey && key != (IntPtr)Keys.RControlKey)) return false;
-            if (message == 0x101 || message == 0x105) // WM_KEYUP / WM_SYSKEYUP
+            WheelHotkeys keys = next.Hotkeys;
+            bool changed = keys.OpenKey != Settings.Hotkeys.OpenKey || keys.Modifiers != Settings.Hotkeys.Modifiers;
+            // Register before saving. Another application may already own the combination.
+            int pending = 0;
+            if (changed && !keys.IsMouse)
             {
-                StopTrackingControl();
+                pending = hotkeyId == 1 ? 2 : 1;
+                if (!RegisterHotKey(Handle, pending, keys.RegistrationFlags, keys.OpenKey))
+                    throw new InvalidOperationException("无法使用 " + keys.OpenLabel + "，可能已被占用。请更换打开轮盘的快捷键。");
+            }
+            try { if (persist != null) persist(); }
+            catch
+            {
+                if (pending != 0) UnregisterHotKey(Handle, pending);
+                throw;
+            }
+            if (changed)
+            {
+                if (hotkeyId != 0) UnregisterHotKey(Handle, hotkeyId);
+                hotkeyId = pending;
+            }
+            Cancel();
+            Settings = next;
+        }
+
+        private void StopTrackingKeys()
+        {
+            heldModifiers = heldOpenKey = Keys.None;
+            Application.Idle -= CheckOpeningKeys;
+        }
+
+        private void CheckOpeningKeys(object sender, EventArgs e)
+        {
+            // A quick key-up may have gone to the previously focused window.
+            Application.Idle -= CheckOpeningKeys;
+            heldModifiers &= WheelHotkeys.HeldModifiers();
+            if (heldOpenKey != Keys.None && !WheelHotkeys.IsDown(heldOpenKey)) heldOpenKey = Keys.None;
+        }
+
+        private bool ConsumeKey(Message message)
+        {
+            if (layout == null) return false;
+            bool up = message.Msg == 0x101 || message.Msg == 0x105;
+            if (!up && message.Msg != 0x100 && message.Msg != 0x104) return false;
+            Keys key = (Keys)message.WParam.ToInt32();
+            Keys modifier = WheelHotkeys.ModifierFor(key);
+            if ((heldModifiers & modifier) != 0)
+            {
+                if (up) heldModifiers &= ~modifier;
                 return true;
             }
-            return message == 0x100 || message == 0x104; // including every auto-repeat
+            if (key == Keys.None) return false;
+            if (key == heldOpenKey)
+            {
+                if (up) heldOpenKey = Keys.None;
+                return true;
+            }
+            if (key != Settings.Hotkeys.SwitchKey) return false;
+            // WM_KEYDOWN bit 30 distinguishes the first press from auto-repeat.
+            if (!up && !Capture && (message.LParam.ToInt64() & 0x40000000) == 0) SwitchContent();
+            return true;
         }
 
         protected override void WndProc(ref Message m)
         {
-            if (ConsumeOpeningControl(m.Msg,m.WParam)) return;
+            if (m.Msg == 0x312) // WM_HOTKEY
+            {
+                if (hotkeyId != 0 && m.WParam == (IntPtr)hotkeyId && layout == null)
+                    OpenAt(Cursor.Position, true);
+                return;
+            }
+            if (ConsumeKey(m)) return;
             // Consume both halves of a right click, including the second press
             // of a double click, before WinForms takes capture or opens a menu.
             if (layout != null && (m.Msg == Chord.RightDown || m.Msg == Chord.RightDoubleClick ||
@@ -95,7 +154,7 @@ namespace WindowWheel
                 }
                 return;
             }
-            // Key-up (notably the opening Ctrl release) must leave the wheel alone.
+            // Releasing the opening gesture must leave the wheel alone.
             if (layout != null && (m.Msg == MouseTrigger.DismissMessage ||
                 m.Msg == 0x100 || m.Msg == 0x104 || m.Msg == 0x102 || m.Msg == 0x10d ||
                 MouseTrigger.DismissesWheel(m.Msg)))
@@ -112,7 +171,7 @@ namespace WindowWheel
             }
             if (m.Msg == MouseTrigger.OpenMessage || m.Msg == MouseTrigger.PressMessage)
             {
-                // Two fast Ctrl+right presses may both be queued before Show().
+                // Two fast presses may both be queued before Show().
                 // Only the first one should enumerate windows and place the wheel.
                 Point where=new Point(m.WParam.ToInt32(),m.LParam.ToInt32());
                 if (layout != null)
@@ -130,18 +189,18 @@ namespace WindowWheel
 
         internal void OpenAt(Point point, bool fromShortcut = false)
         {
-            if (Settings.UseShortcuts && Settings.Shortcuts.Count == 0)
-            {
-                if (Report != null) Report("请右键单击托盘图标，打开「设置」添加快捷方式。");
-                return;
-            }
-            Open(point, Settings.Entries(pid), fromShortcut);
+            Open(point, Settings.Entries(pid, Settings.UseShortcuts), fromShortcut);
         }
 
         internal void Open(Point point, List<WindowEntry> windows, bool fromShortcut = false)
         {
-            StopTrackingControl();
-            openingControlHeld = fromShortcut;
+            StopTrackingKeys();
+            ShowingShortcuts = Settings.UseShortcuts;
+            if (fromShortcut)
+            {
+                heldModifiers = Settings.Hotkeys.Modifiers;
+                if (!Settings.Hotkeys.IsMouse) heldOpenKey = Settings.Hotkeys.OpenKey;
+            }
             ClearPage();
             origin = point;
             workArea = Screen.FromPoint(point).WorkingArea;
@@ -153,8 +212,21 @@ namespace WindowWheel
             frame.Place(this,layout);
             Native.SetForegroundWindow(Handle);
             Activate();
-            if (openingControlHeld) Application.Idle += CheckOpeningControl;
+            if (fromShortcut) Application.Idle += CheckOpeningKeys;
             if (layout != null && layout.Contains(PointToClient(Cursor.Position))) Cursor.Current = Cursors.Arrow;
+        }
+
+        private void SwitchContent()
+        {
+            // Only this invocation changes. Re-enumerate windows on every return.
+            bool next = !ShowingShortcuts;
+            var replacement = Settings.Entries(pid, next);
+            ClearPage();
+            ShowingShortcuts = next;
+            entries = replacement;
+            SetPage(0);
+            frame.Place(this, layout);
+            TrackPointer(PointToClient(Cursor.Position));
         }
 
         private void SetPage(int page)
@@ -163,6 +235,7 @@ namespace WindowWheel
             preview.Dispose();
             pressed = selected = -1;
             pressedPage = hoverPage = 0;
+            pressedSwitch = hoverSwitch = false;
             layout = new WheelLayout(entries.Count, page, origin, workArea, dpi, Settings.Rings);
             if (Bounds != layout.Bounds || Region == null)
             {
@@ -184,10 +257,11 @@ namespace WindowWheel
             titleClipped = false;
         }
 
-        private void Highlight(int index, int pageStep = 0)
+        private void Highlight(int index, int pageStep = 0, bool onSwitch = false)
         {
-            if (index == selected && hoverPage == pageStep) return;
+            if (index == selected && hoverPage == pageStep && hoverSwitch == onSwitch) return;
             hoverPage = pageStep;
+            hoverSwitch = onSwitch;
             ResetTip();
             selected = index;
             preview.Set(Handle, index < 0 ? null : entries[index], WheelPainter.PreviewBounds(layout));
@@ -204,7 +278,8 @@ namespace WindowWheel
         protected override void OnPaint(PaintEventArgs e)
         {
             if (layout != null)
-                titleClipped = WheelPainter.Draw(e.Graphics, layout, entries, selected, preview.Available, hoverPage);
+                titleClipped = WheelPainter.Draw(e.Graphics, layout, entries, selected, preview.Available, hoverPage,
+                    ShowingShortcuts, hoverSwitch);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -212,8 +287,13 @@ namespace WindowWheel
             base.OnMouseMove(e);
             if (layout == null) return;
             if (layout.Contains(e.Location)) Cursor.Current = Cursors.Arrow;
-            pointer = e.Location;
-            Highlight(layout.Hit(e.Location), layout.PageStep(e.Location));
+            TrackPointer(e.Location);
+        }
+
+        private void TrackPointer(Point point)
+        {
+            pointer = point;
+            Highlight(layout.Hit(point), layout.PageStep(point), layout.HitSwitch(point));
         }
 
         protected override void OnMouseLeave(EventArgs e)
@@ -228,8 +308,9 @@ namespace WindowWheel
             if (layout == null) return;
             if (!layout.Contains(e.Location) || e.Button != MouseButtons.Left) { Cancel(); return; }
             pressedPage = layout.PageStep(e.Location);
+            pressedSwitch = layout.HitSwitch(e.Location);
             pressed = layout.Hit(e.Location);
-            if (pressedPage == 0 && pressed < 0) Cancel();
+            if (!pressedSwitch && pressedPage == 0 && pressed < 0) Cancel();
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -237,7 +318,9 @@ namespace WindowWheel
             base.OnMouseUp(e);
             if (layout == null) return;
             int hit = layout.Hit(e.Location);
-            if (e.Button == MouseButtons.Left && pressedPage != 0 && layout.PageStep(e.Location) == pressedPage)
+            if (e.Button == MouseButtons.Left && pressedSwitch && layout.HitSwitch(e.Location))
+                SwitchContent();
+            else if (e.Button == MouseButtons.Left && pressedPage != 0 && layout.PageStep(e.Location) == pressedPage)
             {
                 SetPage(layout.Page + pressedPage);
                 pointer = e.Location;
@@ -250,7 +333,7 @@ namespace WindowWheel
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (ConsumeOpeningControl(msg.Msg,msg.WParam)) return true;
+            if (ConsumeKey(msg)) return true;
             if (layout != null) { Cancel(); return true; }
             return base.ProcessCmdKey(ref msg, keyData);
         }
@@ -270,7 +353,7 @@ namespace WindowWheel
         private void Finish(WindowEntry target)
         {
             if (closing || layout == null) return;
-            StopTrackingControl();
+            StopTrackingKeys();
             closing = true;
             AppShortcut shortcut = target == null ? null : target.Shortcut;
             string warning = null;
@@ -306,7 +389,17 @@ namespace WindowWheel
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { StopTrackingControl(); hover.Dispose(); tip.Dispose(); frame.Dispose(); ClearPage(); }
+            if (disposing)
+            {
+                Application.RemoveMessageFilter(this);
+                if (hotkeyId != 0 && IsHandleCreated) UnregisterHotKey(Handle, hotkeyId);
+                hotkeyId = 0;
+                StopTrackingKeys();
+                hover.Dispose();
+                tip.Dispose();
+                frame.Dispose();
+                ClearPage();
+            }
             base.Dispose(disposing);
         }
     }

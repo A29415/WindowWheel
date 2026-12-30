@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("窗口轮盘")]
 [assembly: AssemblyProduct("WindowWheel")]
-[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 [assembly: InternalsVisibleTo("Checks")]
 
 namespace WindowWheel
@@ -41,18 +41,20 @@ namespace WindowWheel
             using (var timer = new System.Windows.Forms.Timer { Interval = 300 })
             {
                 Action open = delegate { wheel.OpenAt(Cursor.Position); };
-                menu.Items.Add("打开轮盘    Ctrl + 鼠标右键", null, delegate { wheel.BeginInvoke(open); });
+                var openItem = menu.Items.Add("打开轮盘", null, delegate { wheel.BeginInvoke(open); });
+                Action<WheelSettings, Action> configure = (value, persist) => {
+                    wheel.Configure(value, persist);
+                    hook.Binding = value.Hotkeys;
+                    openItem.Text = "打开轮盘    " + value.Hotkeys.OpenLabel;
+                    tray.Text = "窗口轮盘   " + value.Hotkeys.OpenLabel;
+                };
                 SettingsForm settings = null;
                 Action openSettings = delegate {
                     wheel.Cancel();
                     if (settings == null || settings.IsDisposed)
                     {
                         settings = new SettingsForm(icon, wheel.Settings, wheel.CurrentWindows());
-                        settings.Apply += next => {
-                            next.Save(WheelSettings.FilePath);
-                            wheel.Cancel();
-                            wheel.Settings = next;
-                        };
+                        settings.Apply += next => configure(next, () => next.Save(WheelSettings.FilePath));
                     }
                     settings.ShowFromTray();
                 };
@@ -61,21 +63,26 @@ namespace WindowWheel
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add("退出窗口轮盘", null, delegate { wheel.Cancel(); Application.ExitThread(); });
                 tray.Icon = icon;
-                tray.Text = "窗口轮盘   Ctrl + 鼠标右键";
                 tray.ContextMenuStrip = menu;
                 tray.MouseDoubleClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) open(); };
                 wheel.Report += message => tray.ShowBalloonTip(2500, "窗口轮盘", message, ToolTipIcon.Warning);
                 timer.Tick += delegate { if (signal.WaitOne(0)) open(); };
                 timer.Start();
                 tray.Visible = true;
+                WheelSettings loaded = null;
                 try
                 {
-                    wheel.Settings = WheelSettings.Load(WheelSettings.FilePath);
-                    tray.ShowBalloonTip(2500, "窗口轮盘已启动", "按 Ctrl + 鼠标右键打开轮盘，右键单击托盘图标可更改设置。", ToolTipIcon.Info);
+                    loaded = WheelSettings.Load(WheelSettings.FilePath);
+                    configure(loaded, null);
+                    tray.ShowBalloonTip(2500, "窗口轮盘已启动", "按 " + loaded.Hotkeys.OpenLabel +
+                        " 打开轮盘，点击中心图标可临时切换内容。", ToolTipIcon.Info);
                 }
                 catch (Exception)
                 {
-                    tray.ShowBalloonTip(4500, "无法读取轮盘设置", "已暂时使用默认设置。请从托盘打开「设置」检查并重新保存。", ToolTipIcon.Warning);
+                    configure(loaded == null ? new WheelSettings() :
+                        new WheelSettings(loaded.Rings, loaded.UseShortcuts, loaded.Shortcuts), null);
+                    tray.ShowBalloonTip(4500, loaded == null ? "无法读取轮盘设置" : "快捷键不可用",
+                        "已暂时使用 Ctrl + 鼠标右键。请从托盘打开「设置」检查并重新保存。", ToolTipIcon.Warning);
                 }
                 try { Application.Run(); }
                 finally { tray.Visible = false; if (settings != null && !settings.IsDisposed) settings.Dispose(); }

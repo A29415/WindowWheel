@@ -38,13 +38,15 @@ internal static partial class Checks
                 Verify(w.Bounds.Size == first.Bounds.Size,"no resize on paging");
                 Verify(w.DoubleRing == (w.Count > 8),"rings");
                 Verify(w.Hit(new Point(w.Diameter/2,w.Diameter/2)) == -1,"hub");
+                Verify(w.HitSwitch(new Point(w.Diameter/2,w.Diameter/2)) &&
+                    w.HitSwitch(w.CenterIcon.Location) && !w.HitSwitch(Point.Empty), "switch icon and center");
                 Verify(w.Hit(Point.Empty) == -1,"outside");
                 foreach(int step in new[]{-1,1})
                 {
                     Rectangle b=w.PageButton(step);
                     Verify(first.PageButton(step)==b,"buttons keep their position on short last page");
                     Point mid=new Point(b.X+b.Width/2,b.Y+b.Height/2);
-                    Verify(w.PageStep(mid)==(w.Pages>1?step:0) && w.Hit(mid)==-1,"page button in hub");
+                    Verify(w.PageStep(mid)==(w.Pages>1?step:0) && w.Hit(mid)==-1 && !w.HitSwitch(mid),"page button in hub");
                 }
                 for (int i = w.First; i < w.First+w.Count; ++i)
                 {
@@ -53,22 +55,13 @@ internal static partial class Checks
                     foreach (double fraction in new[]{-.47,0,.47})
                     {
                         Point center = Point.Round(w.Polar((sector.Min+sector.Max)/2, sector.Angle+fraction*sector.Arc));
-                        Verify(w.Hit(center) == i, "pointer maps to rendered window");
+                        Verify(w.Hit(center) == i && !w.HitSwitch(center), "pointer maps to rendered window");
                     }
                 }
             }
             Verify(seen == count,"all windows reachable");
         }
-        var state = new Chord();
-        bool open;
-        Verify(!state.Consume(Chord.RightDown,false,out open) && !open,"ordinary right down");
-        Verify(!state.Consume(Chord.RightUp,true,out open) && !open,"Ctrl pressed late");
-        Verify(state.Consume(Chord.RightDown,true,out open) && open,"Ctrl+right triggers");
-        Verify(!state.Consume(0x200,false,out open) && !open,"mouse movement");
-        Verify(state.Consume(Chord.RightUp,false,out open) && !open,"release Ctrl before mouse");
-        Verify(!state.Consume(Chord.RightUp,false,out open),"no stuck button");
-        Verify(state.Consume(Chord.RightDown,true,out open) && open,"trigger again");
-        Verify(state.Consume(Chord.RightUp,true,out open) && !open,"release mouse first");
+        CheckHotkeys();
     }
 
     static void CenterLogo()
@@ -630,6 +623,7 @@ internal static partial class Checks
             using (Icon icon=Icon.ExtractAssociatedIcon(Path.GetFullPath("WindowWheel.exe")))
             {
                 if(args.Contains("--settings")) { SettingsDialog(icon); return 0; }
+                if(args.Contains("--switch")) { SwitchChecks(icon); return 0; }
                 if(args.Contains("--interaction")) { Interaction(icon); return 0; }
                 if(args.Contains("--dismiss")) { Dismissal(icon); return 0; }
                 if(args.Contains("--hold")) { HeldControl(icon); return 0; }

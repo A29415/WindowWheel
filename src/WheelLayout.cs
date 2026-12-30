@@ -55,6 +55,23 @@ namespace WindowWheel
             return x*x + y*y < Radius*Radius;
         }
 
+        internal Rectangle CenterIcon
+        {
+            get
+            {
+                int half = (int)Math.Round(Hub * .245f);
+                return new Rectangle((int)Radius - half, (int)Radius - (int)(Hub * .55f), 2 * half, 2 * half);
+            }
+        }
+
+        internal bool HitSwitch(Point p)
+        {
+            Rectangle bounds = CenterIcon;
+            int margin = (int)Math.Ceiling(Hub * .13f);
+            bounds.Inflate(margin, margin);
+            return bounds.Contains(p);
+        }
+
         internal Rectangle PageButton(int direction)
         {
             int size = (int)Math.Round(Hub*.31);

@@ -88,7 +88,7 @@ internal static partial class Checks
             new WheelSettings(new RingOptions(6,10),true,new[]{missing,exe}).Save(path);
             var loaded = WheelSettings.Load(path);
             Verify(loaded.UseShortcuts && loaded.Rings.Inner == 6 && loaded.Rings.Outer == 10,"load ring settings");
-            var items = loaded.Entries(0);
+            var items = loaded.Entries(0, loaded.UseShortcuts);
             try
             {
                 Verify(items.Count == 2 && items[1].Title == exe.Name && items[0].Shortcut.FilePath == missing.FilePath,"custom order and labels");
@@ -96,12 +96,25 @@ internal static partial class Checks
                 Verify(items[1].Image.Width > 0 && items[1].Handle == IntPtr.Zero, "shortcut icon without window");
                 using (var image = new Bitmap(656,656))
                 using (var g = Graphics.FromImage(image))
-                    WheelPainter.Draw(g,new WheelLayout(2,0,Point.Empty,area,96,new RingOptions(1,1)),items,1,false);
+                    WheelPainter.Draw(g,new WheelLayout(2,0,Point.Empty,area,96,new RingOptions(1,1)),items,1,false,0,true);
             }
             finally { foreach (var item in items) item.Dispose(); }
             new WheelSettings(new RingOptions(4,0),false,loaded.Shortcuts).Save(path);
             loaded = WheelSettings.Load(path);
             Verify(!loaded.UseShortcuts && loaded.Shortcuts[1].Name == exe.Name && loaded.Rings.Outer == 0,"switch mode and preserve list");
+            File.WriteAllText(path, "<WindowWheel inner='5' outer='4' useShortcuts='true'><Shortcut path='C:\\example.exe' name='示例'/></WindowWheel>");
+            var old = WheelSettings.Load(path);
+            Verify(old.Hotkeys.OpenLabel == "Ctrl + 鼠标右键" && old.Hotkeys.SwitchKey == Keys.None &&
+                old.UseShortcuts && old.Shortcuts.Single().Name == "示例", "v1.4.0 migration");
+            var custom = new WheelHotkeys(Keys.Control | Keys.Alt, Keys.XButton2, Keys.Tab);
+            new WheelSettings(old.Rings, true, old.Shortcuts, custom).Save(path);
+            var updated = WheelSettings.Load(path);
+            Verify(updated.Hotkeys.OpenLabel == "Ctrl + Alt + 鼠标侧键 2" && updated.Hotkeys.SwitchKey == Keys.Tab &&
+                updated.UseShortcuts && updated.Rings.Inner == 5 && updated.Shortcuts.Single().Name == "示例", "persist shortcuts and hotkeys");
+            File.WriteAllText(path, File.ReadAllText(path).Replace("XButton2", "LButton"));
+            var repaired = WheelSettings.Load(path);
+            Verify(repaired.Hotkeys.OpenKey == Keys.RButton && repaired.Shortcuts.Count == 1 && repaired.UseShortcuts,
+                "bad binding does not remove shortcuts");
             File.WriteAllText(path, "<WindowWheel inner='0' outer='12' useShortcuts='false'/>");
             try { WheelSettings.Load(path); Verify(false,"invalid capacity rejected"); }
             catch (ArgumentOutOfRangeException) { }
@@ -157,9 +170,23 @@ internal static partial class Checks
             Verify(list.Items.Count == 2,"recover manual list");
             SettingControl<NumericUpDown>(form,"内圈数量").Value = 6;
             SettingControl<NumericUpDown>(form,"外圈数量").Value = 10;
+            var mods = SettingControl<ComboBox>(form, "打开轮盘组合键");
+            var trigger = SettingControl<ComboBox>(form, "打开轮盘按键");
+            var change = SettingControl<ComboBox>(form, "切换内容按键");
+            Verify(mods.Text == "Ctrl" && trigger.Text == "鼠标右键" && change.Text == "仅点击中心图标", "default gestures");
+            mods.SelectedItem = Keys.Alt;
+            trigger.SelectedItem = Keys.MButton;
+            change.SelectedItem = Keys.Space;
+            SettingControl<Button>(form, "恢复默认快捷键").PerformClick();
+            Verify(mods.Text == "Ctrl" && trigger.Text == "鼠标右键" && change.Text == "仅点击中心图标" &&
+                list.Items.Count == 2 && SettingControl<NumericUpDown>(form,"内圈数量").Value == 6,"restore only hotkeys");
+            mods.SelectedItem = Keys.Control | Keys.Shift;
+            trigger.SelectedItem = Keys.F8;
+            change.SelectedItem = Keys.Tab;
             if (cancel) form.CancelButton.PerformClick(); else form.AcceptButton.PerformClick();
-            Verify(original.Shortcuts.Count == 0 && !original.UseShortcuts, "isolate pending changes");
+            Verify(original.Shortcuts.Count == 0 && !original.UseShortcuts && original.Hotkeys.OpenKey == Keys.RButton, "isolate pending changes");
             Verify(cancel ? saved == null : saved.UseShortcuts && saved.Rings.Inner == 6 && saved.Rings.Outer == 10 &&
+                saved.Hotkeys.OpenLabel == "Ctrl + Shift + F8" && saved.Hotkeys.SwitchKey == Keys.Tab &&
                 saved.Shortcuts[1].FilePath == exe,"cancel or apply dialog");
         }
         Console.WriteLine("PASS settings dialog: " + assertions + " checks");

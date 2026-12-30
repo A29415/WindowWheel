@@ -30,12 +30,12 @@ VIAddVersionKey "LegalCopyright" "WindowWheel"
 !define MUI_ICON "..\build\Wheel.ico"
 !define MUI_UNICON "..\build\Wheel.ico"
 !define MUI_PAGE_HEADER_TEXT "安装 WindowWheel 窗口轮盘"
-!define MUI_PAGE_HEADER_SUBTEXT "按住 Ctrl 并单击鼠标右键，即可选择要切换的窗口。"
+!define MUI_PAGE_HEADER_SUBTEXT "默认按 Ctrl 和鼠标右键打开轮盘，可在设置中更改快捷键。"
 !define MUI_COMPONENTSPAGE_TEXT_TOP "仅为当前用户安装。请选择需要的快捷方式，然后单击「安装」。"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "窗口轮盘安装完成"
-!define MUI_FINISHPAGE_TEXT "启动后，蓝色圆环图标会出现在系统托盘。$\r$\n$\r$\n按住 Ctrl 并单击鼠标右键打开轮盘，移动鼠标选择窗口，单击左键切换，按 Esc 取消。$\r$\n$\r$\n如果免安装版正在运行，请先从托盘退出。"
+!define MUI_FINISHPAGE_TEXT "启动后，蓝色圆环图标会出现在系统托盘。$\r$\n$\r$\n默认按 Ctrl 和鼠标右键打开轮盘。点击中心图标临时切换内容，按 Esc 取消。右键单击托盘图标可更改快捷键。$\r$\n$\r$\n如果免安装版正在运行，请先从托盘退出。"
 !define MUI_FINISHPAGE_RUN "${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "启动 WindowWheel"
 !insertmacro MUI_PAGE_FINISH
@@ -70,7 +70,7 @@ VIAddVersionKey "LegalCopyright" "WindowWheel"
 
 !macro AddLink FLAG DIR
   ClearErrors
-  CreateShortcut "${DIR}\${LINK}" "${EXE}" "" "${EXE}" 0 SW_SHOWNORMAL "" "窗口轮盘    Ctrl + 鼠标右键"
+  CreateShortcut "${DIR}\${LINK}" "${EXE}" "" "${EXE}" 0 SW_SHOWNORMAL "" "窗口轮盘    右键单击托盘图标可设置快捷键"
   ${If} ${Errors}
     MessageBox MB_OK|MB_ICONSTOP "无法创建快捷方式。请检查当前用户的文件夹权限后重新安装。" /SD IDOK
     SetErrorLevel 2

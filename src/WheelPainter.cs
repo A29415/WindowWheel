@@ -134,8 +134,38 @@ namespace WindowWheel
                 new Rectangle(r-half,next.Top,half*2,next.Height),Muted);
         }
 
+        private static void DrawSwitch(Graphics g, WheelLayout layout, bool hot)
+        {
+            Rectangle rect = layout.CenterIcon;
+            if (hot)
+            {
+                var halo = rect;
+                int pad = (int)Math.Round(layout.Hub * .065);
+                halo.Inflate(pad, pad);
+                using (var fill = new SolidBrush(Color.FromArgb(216, 233, 255))) g.FillEllipse(fill, halo);
+            }
+            WheelLogo.Draw(g, rect);
+            // A small vector badge keeps the logo recognisable at every DPI.
+            float d = rect.Width * .48f, x = rect.Right - d * .77f, y = rect.Bottom - d * .82f;
+            using (var fill = new SolidBrush(hot ? Blue : Ink))
+            using (var pen = new Pen(Color.White, d * .075f))
+            {
+                g.FillEllipse(fill, x, y, d, d);
+                g.DrawEllipse(pen, x, y, d, d);
+                pen.StartCap = pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                foreach (int sign in new[] { -1, 1 })
+                {
+                    float cx = x + d * .5f, cy = y + d * (.5f - sign * .105f), u = sign * d * .235f;
+                    g.DrawLines(pen, new[] { new PointF(cx-u, cy), new PointF(cx+u, cy),
+                        new PointF(cx+u*.39f, cy-u*.61f) });
+                }
+            }
+        }
+
         // Report clipping using the same font and sector bounds as the label.
-        internal static bool Draw(Graphics g, WheelLayout layout, IList<WindowEntry> items, int selected, bool live, int hoverPage=0)
+        internal static bool Draw(Graphics g, WheelLayout layout, IList<WindowEntry> items, int selected, bool live,
+            int hoverPage=0, bool shortcuts=false, bool hoverSwitch=false)
         {
             bool clipped = false;
             float s = layout.Scale;
@@ -196,18 +226,15 @@ namespace WindowWheel
                     using (var frame=new SolidBrush(Color.FromArgb(213,225,240)))
                         g.FillRectangle(frame,preview);
                 }
-                else
-                {
-                    int size = 2*(int)Math.Round(layout.Hub*.245f);
-                    Rectangle rect = new Rectangle(r-size/2,r-(int)(h*.55f),size,size);
-                    if (highlighted) DrawIcon(g,entry,rect,false);
-                    else WheelLogo.Draw(g,rect);
-                }
-                bool shortcuts = items.Count > 0 && items[0].Shortcut != null;
-                string title = highlighted ? entry.Title : (layout.Total == 0 ? "没有可切换的窗口" :
+                else if (highlighted) DrawIcon(g,entry,layout.CenterIcon,false);
+                else DrawSwitch(g,layout,hoverSwitch);
+                string switchHint = shortcuts ? "点击图标切到窗口" : "点击图标切到快捷方式";
+                string empty = shortcuts ? "请在设置中添加快捷方式" : "没有可切换的窗口";
+                string title = highlighted ? entry.Title : (layout.Total == 0 ? empty :
                     layout.Total + (shortcuts ? " 个快捷方式" : " 个窗口"));
+                if (hoverSwitch && layout.Pages > 1) title = switchHint;
                 string hint = highlighted ? (shortcuts ? "左键打开" : entry.Minimized ? "左键恢复窗口" : "左键切换") :
-                    (layout.Total == 0 ? "Esc 关闭" : "移动鼠标选择");
+                    switchHint;
                 bool wrap = highlighted && g.MeasureString(title,heading).Width > h*1.74f;
                 int titleWidth = (int)(h * (wrap ? 1.62f : 1.76f));
                 int titleY = r + (int)(h * (highlighted && layout.Pages==1 ? .13f : .01f));
@@ -217,7 +244,8 @@ namespace WindowWheel
                 if (layout.Pages > 1)
                     DrawPager(g,layout,small,hoverPage);
                 else
-                    Caption(g,hint,small,new Rectangle(r-h*2/3,titleY+titleH+(int)(h*.025f),h*4/3,(int)(h*.2f)),Muted);
+                        Caption(g,hint,small,new Rectangle(r-h*3/4,titleY+titleH+(int)(h*.025f),h*3/2,(int)(h*.2f)),
+                            hoverSwitch ? Blue : Muted);
             }
             return clipped;
         }

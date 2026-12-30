@@ -20,6 +20,7 @@ namespace WindowWheel
         private readonly List<WindowEntry> windows, shortcuts;
         private readonly RadioButton windowMode, shortcutMode;
         private readonly NumericUpDown inner, outer;
+        private readonly ComboBox modifiers, openKey, switchKey;
         private readonly ListBox list;
         private readonly Label help, capacity, pageText, empty;
         private readonly Button add, rename, up, down, remove, previous, next, save;
@@ -47,7 +48,7 @@ namespace WindowWheel
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = false;
             AutoScroll = true;
-            ClientSize = new Size(764, 540);
+            ClientSize = new Size(764, 658);
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
 
@@ -57,10 +58,11 @@ namespace WindowWheel
             TextAt(header, "轮盘设置", 69, 13, 78, 38, true);
             string version = typeof(SettingsForm).Assembly.GetName().Version.ToString(3);
             TextAt(header, "v" + version, 150, 15, 170, 36).AccessibleName = "当前版本";
-            TextAt(header, "Ctrl + 鼠标右键   打开轮盘", 454, 14, 287, 36).TextAlign = ContentAlignment.MiddleRight;
+            var gesture = TextAt(header, "", 335, 14, 406, 36);
+            gesture.TextAlign = ContentAlignment.MiddleRight;
 
             var left = Place(this, new Surface { BackColor = Color.White }, 18, 80, 401, 390);
-            TextAt(left, "轮盘内容", 18, 10, 265, 32, true);
+            TextAt(left, "默认轮盘内容", 18, 10, 265, 32, true);
             windowMode = Mode(left, "已打开的窗口", 18);
             shortcutMode = Mode(left, "自定义快捷方式", 203);
             help = TextAt(left, "", 18, 87, 365, 32);
@@ -118,13 +120,33 @@ namespace WindowWheel
             pageText = TextAt(right, "", 97, 338, 117, 34);
             pageText.TextAlign = ContentAlignment.MiddleCenter;
 
-            Command(this, "恢复默认数量", 18, 487, 130, delegate {
+            var keys = Place(this, new Surface { BackColor = Color.White }, 18, 486, 728, 102);
+            TextAt(keys, "快捷键", 18, 9, 68, 32, true);
+            TextAt(keys, "点击中心图标或按切换键，只改变本次轮盘内容。", 94, 9, 466, 32);
+            TextAt(keys, "打开轮盘", 18, 50, 74, 30);
+            modifiers = KeyList(keys, "打开轮盘组合键", 94, 160, WheelHotkeys.ModifiersList, settings.Hotkeys.Modifiers);
+            TextAt(keys, "+", 254, 49, 24, 30).TextAlign = ContentAlignment.MiddleCenter;
+            openKey = KeyList(keys, "打开轮盘按键", 278, 145, WheelHotkeys.OpenKeys, settings.Hotkeys.OpenKey);
+            TextAt(keys, "切换内容", 448, 50, 74, 30);
+            switchKey = KeyList(keys, "切换内容按键", 524, 186, WheelHotkeys.SwitchKeys, settings.Hotkeys.SwitchKey);
+            EventHandler refreshGesture = delegate { gesture.Text = Hotkeys.OpenLabel + "   打开轮盘"; };
+            modifiers.SelectedIndexChanged += refreshGesture;
+            openKey.SelectedIndexChanged += refreshGesture;
+            refreshGesture(this, EventArgs.Empty);
+            Command(keys, "恢复默认快捷键", 570, 7, 140, delegate {
+                var defaults = new WheelHotkeys();
+                modifiers.SelectedItem = defaults.Modifiers;
+                openKey.SelectedItem = defaults.OpenKey;
+                switchKey.SelectedItem = defaults.SwitchKey;
+            });
+
+            Command(this, "恢复默认数量", 18, 605, 130, delegate {
                 var defaults = new RingOptions();
                 inner.Value = defaults.Inner;
                 outer.Value = defaults.Outer;
             });
-            var cancel = Command(this, "取消", 541, 487, 88, Close);
-            save = Command(this, "保存设置", 641, 487, 105, SaveSettings);
+            var cancel = Command(this, "取消", 541, 605, 88, Close);
+            save = Command(this, "保存设置", 641, 605, 105, SaveSettings);
             save.BackColor = Blue;
             save.ForeColor = Color.White;
             save.FlatAppearance.BorderColor = Blue;
@@ -209,6 +231,22 @@ namespace WindowWheel
             }, x + 47, 51, 78, 30);
         }
 
+        private static ComboBox KeyList(Control parent, string label, int x, int width, Keys[] options, Keys current)
+        {
+            var combo = Place(parent, new ComboBox {
+                AccessibleName = label, DropDownStyle = ComboBoxStyle.DropDownList,
+                FormattingEnabled = true, MaxDropDownItems = 12
+            }, x, 53, width, 30);
+            combo.Format += (s, e) => e.Value = WheelHotkeys.Label((Keys)e.ListItem);
+            foreach (Keys option in options) combo.Items.Add(option);
+            combo.SelectedItem = current;
+            return combo;
+        }
+
+        private WheelHotkeys Hotkeys
+        {
+            get { return new WheelHotkeys((Keys)modifiers.SelectedItem, (Keys)openKey.SelectedItem, (Keys)switchKey.SelectedItem); }
+        }
         private List<WindowEntry> Items { get { return shortcutMode.Checked ? shortcuts : windows; } }
         private RingOptions Rings { get { return new RingOptions((int)inner.Value, (int)outer.Value); } }
         private int SelectedPage() { return Math.Max(0, list.SelectedIndex) / Rings.PageSize; }
@@ -389,7 +427,7 @@ namespace WindowWheel
 
         private void SaveSettings()
         {
-            var value = new WheelSettings(Rings, shortcutMode.Checked, shortcuts.Select(entry => entry.Shortcut));
+            var value = new WheelSettings(Rings, shortcutMode.Checked, shortcuts.Select(entry => entry.Shortcut), Hotkeys);
             try { if (Apply != null) Apply(value); }
             catch (Exception error)
             {
