@@ -95,16 +95,18 @@ namespace WindowWheel
     {
         internal readonly RingOptions Rings;
         internal readonly WheelHotkeys Hotkeys;
+        internal readonly WheelTheme Theme;
         internal readonly bool UseShortcuts;
         internal readonly ReadOnlyCollection<AppShortcut> Shortcuts;
         internal static readonly string FilePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowWheel", "settings.xml");
 
         internal WheelSettings(RingOptions rings = null, bool useShortcuts = false, IEnumerable<AppShortcut> shortcuts = null,
-            WheelHotkeys hotkeys = null)
+            WheelHotkeys hotkeys = null, WheelTheme theme = null)
         {
             Rings = rings ?? new RingOptions();
             Hotkeys = hotkeys ?? new WheelHotkeys();
+            Theme = theme ?? WheelTheme.Light;
             UseShortcuts = useShortcuts;
             Shortcuts = new List<AppShortcut>(shortcuts ?? Enumerable.Empty<AppShortcut>()).AsReadOnly();
         }
@@ -140,8 +142,12 @@ namespace WindowWheel
                 var limits = new RingOptions((int)root.Attribute("inner"), (int)root.Attribute("outer"));
                 var shortcuts = root.Elements("Shortcut").Select(item =>
                     new AppShortcut((string)item.Attribute("path"), (string)item.Attribute("name")));
-                return new WheelSettings(limits, (bool)root.Attribute("useShortcuts"), shortcuts,
-                    ReadHotkeys(root.Element("Hotkeys")));
+                bool manual = (bool)root.Attribute("useShortcuts");
+                string savedTheme = (string)root.Attribute("theme");
+                // For older configurations, keep the look of the user's default wheel.
+                bool dark = savedTheme == null ? manual : String.Equals(savedTheme, "dark", StringComparison.OrdinalIgnoreCase);
+                return new WheelSettings(limits, manual, shortcuts, ReadHotkeys(root.Element("Hotkeys")),
+                    dark ? WheelTheme.Dark : WheelTheme.Light);
             }
         }
 
@@ -149,6 +155,7 @@ namespace WindowWheel
         {
             var root = new XElement("WindowWheel", new XAttribute("inner", Rings.Inner),
                 new XAttribute("outer", Rings.Outer), new XAttribute("useShortcuts", UseShortcuts),
+                new XAttribute("theme", Theme.IsDark ? "dark" : "light"),
                 new XElement("Hotkeys", new XAttribute("modifiers", Hotkeys.Modifiers),
                     new XAttribute("open", Hotkeys.OpenKey)),
                 Shortcuts.Select(item => new XElement("Shortcut", new XAttribute("path", item.FilePath),

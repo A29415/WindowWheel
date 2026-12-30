@@ -56,7 +56,7 @@ internal static partial class Checks
             foreach (bool start in new[]{false,true})
             {
                 var settings = new WheelSettings(new RingOptions(1,1), start, links,
-                    new WheelHotkeys(Keys.Control | Keys.Shift, Keys.MButton));
+                    new WheelHotkeys(Keys.Control | Keys.Shift, Keys.MButton), start ? WheelTheme.Light : WheelTheme.Dark);
                 wheel.Configure(settings);
                 wheel.OpenAt(origin, true);
                 Verify(wheel.ShowingShortcuts == start, "open with saved mode");
@@ -110,6 +110,12 @@ internal static partial class Checks
             warning = null;
             wheel.OpenAt(origin);
             Verify(!wheel.ShowingShortcuts, "default restored after selection");
+            clickCenter();
+            var gap = new Point(wheel.Width / 7, wheel.Height / 2);
+            Mouse(wheel, 0x201, gap, 1);
+            Mouse(wheel, 0x202, gap, 0);
+            Verify(!wheel.Visible && warning == null, "clicking a gap dismisses without activating a shortcut");
+            wheel.OpenAt(origin);
             clickCenter();
             Mouse(wheel, 0x201, new Point(wheel.Width/2, wheel.Height/2), 1);
             Mouse(wheel, 0x202, sector, 0);

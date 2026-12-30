@@ -32,9 +32,9 @@ namespace WindowWheel
 
         internal static int Margin(WheelLayout layout) { return (int)Math.Ceiling(28*layout.Scale); }
 
-        internal static Bitmap Render(WheelLayout layout, bool shortcuts = false)
+        internal static Bitmap Render(WheelLayout layout, WheelTheme theme = null)
         {
-            WheelTheme theme = WheelTheme.For(shortcuts);
+            if (theme == null) theme = WheelTheme.Light;
             int d=layout.Diameter, p=Margin(layout);
             float scale=layout.Scale;
             var image=new Bitmap(d+2*p,d+2*p,PixelFormat.Format32bppPArgb);
@@ -56,7 +56,7 @@ namespace WindowWheel
                         g.FillEllipse(tight,p-spread,p-spread+scale,d+spread*2,d+spread*2);
                 }
                 using (var fill=new SolidBrush(theme.Rim)) g.FillEllipse(fill,p,p,d,d);
-                using (var edge=new Pen(shortcuts ? theme.Rim : Color.FromArgb(128,109,165,242),Math.Max(1,scale)))
+                using (var edge=new Pen(theme.IsDark ? theme.Rim : Color.FromArgb(128,109,165,242),Math.Max(1,scale)))
                     g.DrawEllipse(edge,p+.5f,p+.5f,d-1f,d-1f);
             }
             return image;
@@ -85,10 +85,10 @@ namespace WindowWheel
                 });
             int pad=Margin(layout);
             var location=new Point(wheel.Left-pad,wheel.Top-pad);
-            WheelTheme theme = WheelTheme.For(wheel.ShowingShortcuts);
+            WheelTheme theme = wheel.Settings.Theme;
             if (diameter!=layout.Diameter || renderedScale!=layout.Scale || renderedTheme!=theme)
             {
-                using (var image=Render(layout, wheel.ShowingShortcuts))
+                using (var image=Render(layout, theme))
                 {
                     IntPtr bitmap=image.GetHbitmap(Color.FromArgb(0));
                     IntPtr memory=CreateCompatibleDC(IntPtr.Zero);

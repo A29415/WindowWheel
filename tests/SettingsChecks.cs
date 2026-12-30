@@ -63,6 +63,9 @@ internal static partial class Checks
                 for (int page=0;page<first.Pages;page++)
                 {
                     var w = new WheelLayout(total,page,Point.Empty,area,144,rings);
+                    var cards = new WheelLayout(total,page,Point.Empty,area,144,rings,true);
+                    Verify(cards.Total == total && cards.First == seen && cards.Count == w.Count && cards.Pages == w.Pages,
+                        "shortcut total and paging match windows");
                     Verify(w.First == seen && w.InnerCount == Math.Min(w.Count,a) && w.Count-w.InnerCount <= b,"ring limits");
                     Verify(w.Bounds == first.Bounds && first.PageButton(1) == w.PageButton(1),"pager stays put");
                     for (int i=0;i<w.Count;i++)
@@ -70,6 +73,12 @@ internal static partial class Checks
                         var s = w.GetSector(seen);
                         var mid = Point.Round(w.Polar((s.Min+s.Max)/2,s.Angle));
                         Verify(w.Hit(mid) == seen && (i < a ? s.Min == w.Hub : s.Min == w.Split),"sector ordering and hits");
+                        RectangleF box = cards.Card(seen);
+                        Verify(cards.Hit(mid) == seen && cards.Hit(Point.Ceiling(box.Location)) == -1,
+                            "rounded card center selects and clipped corner misses");
+                        Verify(box.Width > 0 && box.Width * 1.28 < s.Max - s.Min &&
+                            (s.Arc == 360 || box.Width * 1.28 < (s.Min+s.Max)*Math.Sin(s.Arc*Math.PI/360)),
+                            "cards clear both ring edges and neighbors");
                         seen++;
                     }
                 }
@@ -84,10 +93,12 @@ internal static partial class Checks
         try
         {
             var defaults = WheelSettings.Load(path);
-            Verify(!defaults.UseShortcuts && defaults.Rings.Inner == 8 && defaults.Rings.Outer == 16,"first launch defaults");
+            Verify(!defaults.UseShortcuts && defaults.Rings.Inner == 8 && defaults.Rings.Outer == 16 &&
+                defaults.Theme == WheelTheme.Light,"first launch defaults");
             new WheelSettings(new RingOptions(6,10),true,new[]{missing,exe}).Save(path);
             var loaded = WheelSettings.Load(path);
-            Verify(loaded.UseShortcuts && loaded.Rings.Inner == 6 && loaded.Rings.Outer == 10,"load ring settings");
+            Verify(loaded.UseShortcuts && loaded.Rings.Inner == 6 && loaded.Rings.Outer == 10 &&
+                loaded.Theme == WheelTheme.Light,"load light shortcut wheel");
             var items = loaded.Entries(0, loaded.UseShortcuts);
             try
             {
@@ -96,15 +107,16 @@ internal static partial class Checks
                 Verify(items[1].Image.Width > 0 && items[1].Handle == IntPtr.Zero, "shortcut icon without window");
                 using (var image = new Bitmap(656,656))
                 using (var g = Graphics.FromImage(image))
-                    WheelPainter.Draw(g,new WheelLayout(2,0,Point.Empty,area,96,new RingOptions(1,1)),items,1,false,0,true);
+                    WheelPainter.Draw(g,new WheelLayout(2,0,Point.Empty,area,96,new RingOptions(1,1),true),items,1,false,0,loaded.Theme);
             }
             finally { foreach (var item in items) item.Dispose(); }
-            new WheelSettings(new RingOptions(4,0),false,loaded.Shortcuts).Save(path);
+            new WheelSettings(new RingOptions(4,0),false,loaded.Shortcuts,theme:WheelTheme.Dark).Save(path);
             loaded = WheelSettings.Load(path);
-            Verify(!loaded.UseShortcuts && loaded.Shortcuts[1].Name == exe.Name && loaded.Rings.Outer == 0,"switch mode and preserve list");
+            Verify(!loaded.UseShortcuts && loaded.Shortcuts[1].Name == exe.Name && loaded.Rings.Outer == 0 &&
+                loaded.Theme == WheelTheme.Dark,"load dark window wheel and preserve list");
             File.WriteAllText(path, "<WindowWheel inner='5' outer='4' useShortcuts='true'><Shortcut path='C:\\example.exe' name='示例'/></WindowWheel>");
             var old = WheelSettings.Load(path);
-            Verify(old.Hotkeys.OpenLabel == "Ctrl + 鼠标右键" &&
+            Verify(old.Theme == WheelTheme.Dark && old.Hotkeys.OpenLabel == "Ctrl + 鼠标右键" &&
                 old.UseShortcuts && old.Shortcuts.Single().Name == "示例", "v1.4.0 migration");
             var custom = new WheelHotkeys(Keys.Control | Keys.Alt, Keys.XButton2);
             new WheelSettings(old.Rings, true, old.Shortcuts, custom).Save(path);
@@ -151,7 +163,13 @@ internal static partial class Checks
             Pump(50);
             Verify(form.WindowState == FormWindowState.Normal && Native.IsWindowVisible(form.Handle),
                 "restoring existing settings after minimizing");
+            var light = SettingControl<RadioButton>(form,"浅色");
+            var dark = SettingControl<RadioButton>(form,"深色");
+            Verify(light.Checked && !dark.Checked,"show current wheel theme");
+            dark.Checked = true;
+            Verify(SettingControl<RadioButton>(form,"已打开的窗口").Checked && !light.Checked,"theme does not change mode");
             SettingControl<RadioButton>(form,"自定义快捷方式").Checked = true;
+            Verify(dark.Checked,"mode does not change theme");
             Verify(!((Button)form.AcceptButton).Enabled, "empty manual list cannot be applied");
             string exe = Path.GetFullPath("WindowWheel.exe");
             form.AddFiles(new[]{exe,Application.ExecutablePath,exe});
@@ -220,9 +238,10 @@ internal static partial class Checks
                 ((Button)form.AcceptButton).Enabled, "retry after conflict");
             Verify(wanted.CheckConflict(form.Handle, original.Hotkeys) == null, "probe released before save");
             if (cancel) form.CancelButton.PerformClick(); else form.AcceptButton.PerformClick();
-            Verify(original.Shortcuts.Count == 0 && !original.UseShortcuts && original.Hotkeys.OpenKey == Keys.RButton, "isolate pending changes");
+            Verify(original.Theme == WheelTheme.Light && original.Shortcuts.Count == 0 && !original.UseShortcuts &&
+                original.Hotkeys.OpenKey == Keys.RButton, "isolate pending changes");
             Verify(cancel ? saved == null : saved.UseShortcuts && saved.Rings.Inner == 6 && saved.Rings.Outer == 10 &&
-                saved.Hotkeys.SameAs(wanted) &&
+                saved.Theme == WheelTheme.Dark && saved.Hotkeys.SameAs(wanted) &&
                 saved.Shortcuts[1].FilePath == exe,"cancel or apply dialog");
         }
         Console.WriteLine("PASS settings dialog: " + assertions + " checks");

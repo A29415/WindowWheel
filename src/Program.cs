@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("窗口轮盘")]
 [assembly: AssemblyProduct("WindowWheel")]
-[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
 [assembly: InternalsVisibleTo("Checks")]
 
 namespace WindowWheel
@@ -82,7 +82,7 @@ namespace WindowWheel
                 catch (Exception)
                 {
                     configure(loaded == null ? new WheelSettings() :
-                        new WheelSettings(loaded.Rings, loaded.UseShortcuts, loaded.Shortcuts), null);
+                        new WheelSettings(loaded.Rings, loaded.UseShortcuts, loaded.Shortcuts, theme: loaded.Theme), null);
                     tray.ShowBalloonTip(4500, loaded == null ? "无法读取轮盘设置" : "快捷键不可用",
                         "已暂时使用 Ctrl + 鼠标右键。请从托盘打开「设置」检查并重新保存。", ToolTipIcon.Warning);
                 }

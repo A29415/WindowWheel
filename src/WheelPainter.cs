@@ -142,14 +142,45 @@ namespace WindowWheel
             return path;
         }
 
-        internal static void DrawSwitch(Graphics g, Rectangle rect, WheelTheme theme, bool hot)
+        // The preview uses exactly the same card outlines as the live wheel,
+        // with the small preview icons centered in place of a full label.
+        internal static bool DrawCard(Graphics g, WheelLayout layout, int index, WindowEntry item, bool hot,
+            WheelTheme theme, Font label = null)
+        {
+            RectangleF box = layout.Card(index);
+            float s = layout.Scale;
+            using (var path = Rounded(box.X, box.Y, box.Width, box.Height, box.Width * WheelLayout.CornerRatio))
+            using (Brush fill = hot ? (Brush)new LinearGradientBrush(box, theme.ActiveTop, theme.ActiveBottom, 65f)
+                : new SolidBrush(theme.Card))
+            using (var pen = new Pen(hot ? theme.ActiveTop : theme.CardBorder, Math.Max(1, 1.15f*s)))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(pen, path);
+            }
+            int x = (int)Math.Round(box.X + box.Width/2);
+            int y = (int)Math.Round(box.Y + box.Height/2);
+            int line = label == null ? 0 : label.Height + 2;
+            int gap = (int)Math.Round(box.Width * .045f);
+            int width = (int)(box.Width * .9f);
+            bool showText = label != null && width >= 2.4f * label.Size && box.Height >= line + 24*s;
+            int size = showText ? (int)Math.Min(42*s, box.Height * .85f - line - gap) : (int)(box.Height * .67f);
+            size = Math.Max(1, size);
+            int top = y - (size + (showText ? gap + line : 0)) / 2;
+            DrawIcon(g, item, new Rectangle(x - size/2, top, size, size), hot, theme.IsDark);
+            if (showText)
+                Caption(g, item.Title, label, new Rectangle(x - width/2, top + size + gap, width, line),
+                    hot ? Color.White : theme.Text);
+            return hot && (!showText || g.MeasureString(item.Title, label).Width > width);
+        }
+
+        internal static void DrawSwitch(Graphics g, Rectangle rect, WheelTheme theme, bool shortcuts, bool hot)
         {
             GraphicsState state = g.Save();
             g.TranslateTransform(rect.Left, rect.Top);
             g.ScaleTransform(rect.Width / 100f, rect.Height / 100f);
             if (hot)
                 using (var halo = new SolidBrush(theme.Button)) g.FillEllipse(halo, -14,-14,128,128);
-            if (theme.Dark)
+            if (shortcuts)
             {
                 using (var tiles = new SolidBrush(theme.Accent))
                 for (int i = 0; i < 4; i++)
@@ -186,9 +217,32 @@ namespace WindowWheel
             g.Restore(state);
         }
 
+        private static void DrawSummary(Graphics g, WheelLayout layout, WheelTheme theme, Font heading, Font small)
+        {
+            string title = layout.UseCards ? "自定义快捷方式" : "已打开的窗口";
+            string count = layout.Total.ToString();
+            int r = (int)layout.Radius, h = (int)layout.Hub;
+            int height = (int)Math.Round(h * .225);
+            int gap = (int)Math.Round(h * .055);
+            int badge = Math.Max(height, (int)Math.Ceiling(g.MeasureString(count, small).Width) + gap * 2);
+            int width = (int)Math.Ceiling(g.MeasureString(title, heading).Width);
+            if (width + gap + badge > h * 1.8)
+            {
+                Caption(g, count + (layout.UseCards ? " 个快捷方式" : " 个窗口"), small,
+                    new Rectangle(r-h*9/10,r,h*9/5,height+2), theme.Text);
+                return;
+            }
+            int left = r - (width + gap + badge) / 2;
+            var bounds = new Rectangle(left + width + gap, r + (int)(h*.025), badge, height);
+            Caption(g, title, heading, new Rectangle(left, bounds.Y-1, width, height+2), theme.Text);
+            using (var pill = Rounded(bounds.X, bounds.Y, badge, height, height*.5f))
+            using (var fill = new SolidBrush(theme.Accent)) g.FillPath(fill, pill);
+            Caption(g, count, small, bounds, theme.IsDark ? theme.Bottom : Color.White);
+        }
+
         // Report clipping using the same font and sector bounds as the label.
         internal static bool Draw(Graphics g, WheelLayout layout, IList<WindowEntry> items, int selected, bool live,
-            int hoverPage=0, bool shortcuts=false, bool hoverSwitch=false)
+            int hoverPage=0, WheelTheme theme=null, bool hoverSwitch=false)
         {
             bool clipped = false;
             float s = layout.Scale;
@@ -197,19 +251,27 @@ namespace WindowWheel
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            var theme = WheelTheme.For(shortcuts);
+            if (theme == null) theme = WheelTheme.Light;
+            bool shortcuts = layout.UseCards;
             g.Clear(theme.Rim);
-            using (var lineBrush=new SolidBrush(theme.Gap))
-                g.FillEllipse(lineBrush,Circle(layout,r-4.3f*s));
-            using (var normal = new LinearGradientBrush(Circle(layout,r),theme.Top,theme.Bottom,90f))
+            using (var normal = new LinearGradientBrush(Circle(layout,r),shortcuts ? theme.CanvasTop : theme.Top,
+                shortcuts ? theme.CanvasBottom : theme.Bottom,90f))
             using (var center = new LinearGradientBrush(Circle(layout,h),theme.HubTop,theme.HubBottom,90f))
             using (var label = LabelFont((layout.DoubleRing ? 13 : 14)*s, false))
             using (var heading = LabelFont(15*s, true))
             using (var small = LabelFont(13*s, false))
             {
+                using (var lineBrush = new SolidBrush(theme.Gap))
+                    g.FillEllipse(lineBrush,Circle(layout,r-4.3f*s));
+                if (shortcuts || layout.Total == 0) g.FillEllipse(normal,Circle(layout,r-5.5f*s));
                 for (int i = layout.First; i < layout.First + layout.Count; ++i)
                 {
                     bool hot = i == selected;
+                    if (shortcuts)
+                    {
+                        if (DrawCard(g,layout,i,items[i],hot,theme,label)) clipped = true;
+                        continue;
+                    }
                     var sector = layout.GetSector(i);
                     using (var wedge = Wedge(layout, sector))
                     {
@@ -231,7 +293,7 @@ namespace WindowWheel
                     int w = LabelWidth(layout,i,x,labelTop,line);
                     bool fits = w >= 2.2*label.Size;
                     var iconBounds = new Rectangle(x-icon/2, fits ? top : y-icon/2, icon, icon);
-                    DrawIcon(g,items[i],iconBounds,hot,shortcuts);
+                    DrawIcon(g,items[i],iconBounds,hot,theme.IsDark);
                     if (hot) clipped = !fits || g.MeasureString(items[i].Title,label).Width > w;
                     if (fits)
                         Caption(g,items[i].Title,label,new Rectangle(x-w/2,labelTop,w,line),hot ? Color.White : theme.Text);
@@ -247,23 +309,24 @@ namespace WindowWheel
                 {
                     Rectangle preview=PreviewBounds(layout);
                     preview.Inflate((int)Math.Ceiling(s),(int)Math.Ceiling(s));
-                    using (var frame=new SolidBrush(Color.FromArgb(213,225,240)))
+                    using (var frame=new SolidBrush(theme.HubEdge))
                         g.FillRectangle(frame,preview);
                 }
-                else if (highlighted) DrawIcon(g,entry,layout.CenterIcon,false,shortcuts);
-                else DrawSwitch(g,layout.CenterIcon,theme,hoverSwitch);
+                else if (highlighted) DrawIcon(g,entry,layout.CenterIcon,false,theme.IsDark);
+                else DrawSwitch(g,layout.CenterIcon,theme,shortcuts,hoverSwitch);
                 string switchHint = shortcuts ? "点击切换到窗口" : "点击切换到快捷方式";
-                string empty = shortcuts ? "请在设置中添加快捷方式" : "没有可切换的窗口";
-                string title = highlighted ? entry.Title : (layout.Total == 0 ? empty :
-                    (shortcuts ? "自定义快捷方式" : "已打开的窗口"));
+                if (shortcuts && layout.Total == 0 && !hoverSwitch) switchHint = "请在设置中添加快捷方式";
+                string title = highlighted ? entry.Title : "";
                 string hint = highlighted ? (shortcuts ? "左键打开" : entry.Minimized ? "左键恢复窗口" : "左键切换") :
                     switchHint;
                 bool wrap = highlighted && g.MeasureString(title,heading).Width > h*1.74f;
                 int titleWidth = (int)(h * (wrap ? 1.62f : 1.76f));
                 int titleY = r + (int)(h * (highlighted && layout.Pages==1 ? .13f : .01f));
                 int titleH = (int)(h*(wrap ? .37f : .25f));
-                using (var reduced = LabelFont(13*s,true))
-                    Caption(g,title,wrap ? reduced : heading,new Rectangle(r-titleWidth/2,titleY,titleWidth,titleH),theme.Text,wrap);
+                if (!highlighted) DrawSummary(g,layout,theme,heading,small);
+                else
+                    using (var reduced = LabelFont(13*s,true))
+                        Caption(g,title,wrap ? reduced : heading,new Rectangle(r-titleWidth/2,titleY,titleWidth,titleH),theme.Text,wrap);
                 if (layout.Pages > 1)
                     DrawPager(g,layout,small,hoverPage,theme);
                 else

@@ -5,13 +5,14 @@ namespace WindowWheel
     // Shared by the wheel, its layered border, and the smaller settings preview.
     internal sealed class WheelTheme
     {
-        internal readonly bool Dark;
+        internal readonly bool IsDark;
         internal readonly Color Rim, Gap, Top, Bottom, HubTop, HubBottom, HubEdge;
         internal readonly Color Text, Muted, Accent, ActiveTop, ActiveBottom, Button, Badge;
+        internal readonly Color Card, CardBorder, CanvasTop, CanvasBottom;
 
         private WheelTheme(bool dark)
         {
-            Dark = dark;
+            IsDark = dark;
             Rim = Tone(0xFAFCFF, 0xA392EA);
             Gap = Tone(0xD4E2F8, 0x8F85CA);
             Top = Tone(0xFFFFFF, 0x292B45);
@@ -26,15 +27,18 @@ namespace WindowWheel
             ActiveBottom = Tone(0x104FC2, 0x5931B9);
             Button = Tone(0xD8E9FF, 0x59538B);
             Badge = Tone(0x217AFE, 0x9263F3);
+            Card = Tone(0xFFFFFF, 0x424368);
+            CardBorder = Tone(0xADC9F6, 0xB2A6E9);
+            CanvasTop = Tone(0xF0F6FF, 0x292B45);
+            CanvasBottom = Tone(0xE3EEFC, 0x202139);
         }
 
         private Color Tone(int light, int dark)
         {
-            return Color.FromArgb(unchecked((int)0xFF000000) | (Dark ? dark : light));
+            return Color.FromArgb(unchecked((int)0xFF000000) | (IsDark ? dark : light));
         }
 
-        private static readonly WheelTheme Windows = new WheelTheme(false);
-        private static readonly WheelTheme Shortcuts = new WheelTheme(true);
-        internal static WheelTheme For(bool shortcuts) { return shortcuts ? Shortcuts : Windows; }
+        internal static readonly WheelTheme Light = new WheelTheme(false);
+        internal static readonly WheelTheme Dark = new WheelTheme(true);
     }
 }

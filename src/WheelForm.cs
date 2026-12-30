@@ -229,7 +229,7 @@ namespace WindowWheel
             pressed = selected = -1;
             pressedPage = hoverPage = 0;
             pressedSwitch = hoverSwitch = false;
-            layout = new WheelLayout(entries.Count, page, origin, workArea, dpi, Settings.Rings);
+            layout = new WheelLayout(entries.Count, page, origin, workArea, dpi, Settings.Rings, ShowingShortcuts);
             if (Bounds != layout.Bounds || Region == null)
             {
                 Bounds = layout.Bounds;
@@ -272,7 +272,7 @@ namespace WindowWheel
         {
             if (layout != null)
                 titleClipped = WheelPainter.Draw(e.Graphics, layout, entries, selected, preview.Available, hoverPage,
-                    ShowingShortcuts, hoverSwitch);
+                    Settings.Theme, hoverSwitch);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)

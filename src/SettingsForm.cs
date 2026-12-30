@@ -18,7 +18,7 @@ namespace WindowWheel
         private readonly Font body = new Font("Microsoft YaHei UI", 9.5f);
         private readonly Font heading = new Font("Microsoft YaHei UI", 11, FontStyle.Bold);
         private readonly List<WindowEntry> windows, shortcuts;
-        private readonly RadioButton windowMode, shortcutMode;
+        private readonly RadioButton windowMode, shortcutMode, darkTheme;
         private readonly NumericUpDown inner, outer;
         private readonly HotkeyRecorder recorder;
         private readonly ListBox list;
@@ -59,8 +59,11 @@ namespace WindowWheel
             TextAt(header, "轮盘设置", 69, 13, 78, 38, true);
             string version = typeof(SettingsForm).Assembly.GetName().Version.ToString(3);
             TextAt(header, "v" + version, 150, 15, 170, 36).AccessibleName = "当前版本";
-            var gesture = TextAt(header, "", 335, 14, 406, 36);
-            gesture.TextAlign = ContentAlignment.MiddleRight;
+            TextAt(header, "轮盘主题", 466, 14, 76, 36);
+            var lightTheme = ThemeButton(header, false, 546);
+            darkTheme = ThemeButton(header, true, 646);
+            darkTheme.Checked = settings.Theme.IsDark;
+            lightTheme.Checked = !settings.Theme.IsDark;
 
             var left = Place(this, new Surface { BackColor = Color.White }, 18, 80, 401, 390);
             TextAt(left, "默认轮盘内容", 18, 10, 265, 32, true);
@@ -111,6 +114,7 @@ namespace WindowWheel
                 RingOptions.MaxInner, RingOptions.MaxOuter), 18, 84, 279, 30);
             preview = Place(right, new Surface { AccessibleName = "轮盘预览" }, 47, 116, 216, 216);
             preview.Paint += DrawPreview;
+            darkTheme.CheckedChanged += delegate { preview.Invalidate(); };
             preview.MouseClick += delegate(object sender, MouseEventArgs e) {
                 if (layout == null || e.Button != MouseButtons.Left) return;
                 int index = layout.Hit(e.Location);
@@ -146,7 +150,6 @@ namespace WindowWheel
             AcceptButton = save;
             Action refreshGesture = delegate {
                 if (RecordingChanged != null) RecordingChanged(recorder.Recording);
-                gesture.Text = recorder.Value.OpenLabel + "   打开轮盘";
                 feedback.ForeColor = recorder.Error != null ? Color.FromArgb(187,40,58) :
                     recorder.Recording ? Blue : recorder.Value.IsMouse ? Muted : Color.FromArgb(15,118,82);
                 feedback.Text = recorder.Error ?? (recorder.Recording ? "按住 Ctrl、Alt 或 Shift，再按键盘或鼠标键。" :
@@ -201,11 +204,49 @@ namespace WindowWheel
             }, x, y, w, h);
         }
 
-        private static RadioButton Mode(Control parent, string text, int x)
+        private static RadioButton ThemeButton(Control parent, bool dark, int x)
+        {
+            var button = Mode(parent, dark ? "深色" : "浅色", x, 14, 95);
+            button.Padding = new Padding(23,0,0,0);
+            button.Paint += delegate(object sender, PaintEventArgs e) {
+                var g = e.Graphics;
+                var state = g.Save();
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TranslateTransform(button.Width * .265f, button.Height * .5f);
+                g.ScaleTransform(button.Height / 36f, button.Height / 36f);
+                if (dark)
+                {
+                    using (var moon = new GraphicsPath())
+                    using (var fill = new SolidBrush(Color.FromArgb(91,76,164)))
+                    {
+                        moon.AddBezier(3,-8, -9,-9, -11,7, 0,8);
+                        moon.AddBezier(0,8, 4,8, 7,6, 8,2);
+                        moon.AddBezier(8,2, 1,4, -2,-4, 3,-8);
+                        g.FillPath(fill, moon);
+                    }
+                }
+                else
+                {
+                    using (var pen = new Pen(Blue, 1.6f))
+                    {
+                        g.DrawEllipse(pen, -4,-4,8,8);
+                        for (int i = 0; i < 8; i++)
+                        {
+                            g.DrawLine(pen, 6,0,9,0);
+                            g.RotateTransform(45);
+                        }
+                    }
+                }
+                g.Restore(state);
+            };
+            return button;
+        }
+
+        private static RadioButton Mode(Control parent, string text, int x, int y = 49, int width = 180)
         {
             var button = Place(parent, new RadioButton { Text = text, Appearance = Appearance.Button,
                 FlatStyle = FlatStyle.Flat, TextAlign = ContentAlignment.MiddleCenter,
-                BackColor = Color.White, ForeColor = Muted }, x, 49, 180, 36);
+                BackColor = Color.White, ForeColor = Muted }, x, y, width, 36);
             button.FlatAppearance.BorderColor = Edge;
             button.FlatAppearance.CheckedBackColor = Tint;
             button.FlatAppearance.MouseOverBackColor = Tint;
@@ -241,6 +282,7 @@ namespace WindowWheel
             save.FlatAppearance.BorderColor = save.BackColor;
         }
         private List<WindowEntry> Items { get { return shortcutMode.Checked ? shortcuts : windows; } }
+        private WheelTheme SelectedTheme { get { return darkTheme.Checked ? WheelTheme.Dark : WheelTheme.Light; } }
         private RingOptions Rings { get { return new RingOptions((int)inner.Value, (int)outer.Value); } }
         private int SelectedPage() { return Math.Max(0, list.SelectedIndex) / Rings.PageSize; }
 
@@ -271,7 +313,7 @@ namespace WindowWheel
         {
             var rings = Rings;
             layout = new WheelLayout(Items.Count, page, Point.Empty,
-                new Rectangle(0, 0, preview.Width + 12, preview.Height + 12), 96f * preview.Width / 472, rings);
+                new Rectangle(0, 0, preview.Width + 12, preview.Height + 12), 96f * preview.Width / 472, rings, shortcutMode.Checked);
             capacity.Text = "每页最多 " + rings.PageSize + " 项";
             pageText.Text = layout.Pages > 1 ? String.Format("第 {0} / {1} 页", layout.Page + 1, layout.Pages) :
                 String.Format("内圈 {0} · 外圈 {1}", layout.InnerCount, layout.Count - layout.InnerCount);
@@ -317,27 +359,34 @@ namespace WindowWheel
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            var theme = WheelTheme.For(shortcutMode.Checked);
-            using (var baseBrush = new SolidBrush(theme.Gap))
+            var theme = SelectedTheme;
+            using (var baseBrush = new SolidBrush(layout.UseCards ? theme.CanvasBottom : theme.Gap))
             using (var normal = new SolidBrush(theme.Bottom))
             using (var active = new SolidBrush(theme.ActiveTop))
             using (var hub = new SolidBrush(theme.HubTop))
             {
                 int d = layout.Diameter, r = d / 2, h = (int)layout.Hub;
+                using (var rim = new SolidBrush(theme.IsDark ? theme.Rim : theme.Gap))
+                    g.FillEllipse(rim, 0, 0, d, d);
                 g.FillEllipse(baseBrush, 1, 1, d - 2, d - 2);
                 for (int i = layout.First; i < layout.First + layout.Count; ++i)
                 {
-                    var sector = layout.GetSector(i);
                     bool selected = i == list.SelectedIndex;
+                    if (layout.UseCards)
+                    {
+                        WheelPainter.DrawCard(g, layout, i, Items[i], selected, theme);
+                        continue;
+                    }
+                    var sector = layout.GetSector(i);
                     using (var path = WheelPainter.Wedge(layout, sector))
                         g.FillPath(selected ? active : normal, path);
                     Point p = Point.Round(layout.Polar((sector.Min + sector.Max) / 2, sector.Angle));
                     int side = (int)Math.Min((sector.Max - sector.Min) * .61, (sector.Min + sector.Max) * .006 * sector.Arc);
-                    WheelPainter.DrawIcon(g, Items[i], new Rectangle(p.X-side/2,p.Y-side/2,side,side), selected, theme.Dark);
+                    WheelPainter.DrawIcon(g, Items[i], new Rectangle(p.X-side/2,p.Y-side/2,side,side), selected, theme.IsDark);
                 }
                 g.FillEllipse(hub, r-h, r-h, 2*h, 2*h);
-                WheelPainter.DrawSwitch(g, new Rectangle(r-h/3, r-h*2/3, 2*h/3, 2*h/3), theme, false);
-                TextRenderer.DrawText(g, layout.Count + " 项", Font, new Rectangle(r-h, r, 2*h, h*3/4),
+                WheelPainter.DrawSwitch(g, new Rectangle(r-h/3, r-h*2/3, 2*h/3, 2*h/3), theme, layout.UseCards, false);
+                TextRenderer.DrawText(g, layout.Total + " 项", Font, new Rectangle(r-h, r, 2*h, h*3/4),
                     theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
         }
@@ -421,7 +470,7 @@ namespace WindowWheel
         private void SaveSettings()
         {
             if (!save.Enabled) return;
-            var value = new WheelSettings(Rings, shortcutMode.Checked, shortcuts.Select(entry => entry.Shortcut), recorder.Value);
+            var value = new WheelSettings(Rings, shortcutMode.Checked, shortcuts.Select(entry => entry.Shortcut), recorder.Value, SelectedTheme);
             try { if (Apply != null) Apply(value); }
             catch (InvalidOperationException error)
             {

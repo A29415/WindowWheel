@@ -34,6 +34,7 @@ internal static partial class Checks
             for (int page = 0; page < first.Pages; ++page)
             {
                 var w = new WheelLayout(count,page,pos,area,dpi);
+                var cards = new WheelLayout(count,page,pos,area,dpi,useCards:true);
                 Verify(area.Contains(w.Bounds),"work area");
                 Verify(w.Bounds.Size == first.Bounds.Size,"no resize on paging");
                 Verify(w.DoubleRing == (w.Count > 8),"rings");
@@ -52,6 +53,8 @@ internal static partial class Checks
                 {
                     Verify(i == seen++, "window order");
                     var sector = w.GetSector(i);
+                    var centerPoint = Point.Round(cards.Polar((sector.Min+sector.Max)/2, sector.Angle));
+                    Verify(cards.Hit(centerPoint) == i && !cards.HitSwitch(centerPoint), "shortcut under pointer at display scale");
                     foreach (double fraction in new[]{-.47,0,.47})
                     {
                         Point center = Point.Round(w.Polar((sector.Min+sector.Max)/2, sector.Angle+fraction*sector.Arc));
@@ -64,12 +67,37 @@ internal static partial class Checks
         CheckHotkeys();
     }
 
+    // Sample just the summary line. The pager and switch icon can change independently.
+    static int[] SummaryPixels(List<WindowEntry> items, int total, int page, bool cards)
+    {
+        var w = new WheelLayout(total,page,Point.Empty,new Rectangle(0,0,1920,1080),96,new RingOptions(2,2),cards);
+        using (var bitmap = new Bitmap(w.Diameter,w.Diameter))
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            WheelPainter.Draw(g,w,items,-1,false);
+            int x = (int)w.Radius, half = (int)(w.Hub*.85);
+            var pixels = new List<int>();
+            for (int row = x; row < x + w.Hub*.25; ++row)
+                for (int col = x - half; col < x + half; ++col)
+                    pixels.Add(bitmap.GetPixel(col,row).ToArgb());
+            return pixels.ToArray();
+        }
+    }
+
     static void CenterLogo()
     {
         foreach(int dpi in new[]{96,120,144,192})
         {
             var w=new WheelLayout(7,0,Point.Empty,new Rectangle(0,0,2400,1800),dpi);
             var entries=Enumerable.Range(1,7).Select(i=>new WindowEntry(IntPtr.Zero,0,"Test "+i,false)).ToList();
+            if (dpi == 96)
+            foreach (bool cardsMode in new[]{false,true})
+            {
+                var first = SummaryPixels(entries,5,0,cardsMode);
+                Verify(first.SequenceEqual(SummaryPixels(entries,5,1,cardsMode)), "summary total remains on short last page");
+                Verify(!first.SequenceEqual(SummaryPixels(entries,7,0,cardsMode)), "total changes even when first page is full");
+                Verify(!SummaryPixels(entries,0,0,cardsMode).SequenceEqual(SummaryPixels(entries,1,0,cardsMode)), "empty and single counts differ");
+            }
             using (var bitmap=new Bitmap(w.Diameter,w.Diameter))
             using (var g=Graphics.FromImage(bitmap))
             {
@@ -95,10 +123,13 @@ internal static partial class Checks
                 Verify(blend>radius*2 && blend<radius*14,"fine antialiased edges at "+dpi+" DPI");
                 Color light = bitmap.GetPixel(r,r-h*4/5);
                 Verify(bitmap.GetPixel(r,r-h-12).R > 225 && light.R > 210, "pale window ring and hub");
-                WheelPainter.Draw(g,w,entries,-1,false,0,true);
+                var cards = new WheelLayout(7,0,Point.Empty,new Rectangle(0,0,2400,1800),dpi,useCards:true);
+                WheelPainter.Draw(g,cards,entries,-1,false,0,WheelTheme.Light);
+                Verify(bitmap.GetPixel(r,r+h+12).R > 210 && bitmap.GetPixel(r,r-h*4/5).R > 210, "light shortcut canvas and hub");
+                WheelPainter.Draw(g,cards,entries,-1,false,0,WheelTheme.Dark);
                 using (var hub=bitmap.Clone(new Rectangle(r-h,r-h,h*2,h*2),bitmap.PixelFormat))
                     hub.Save("build/center-dark-"+dpi+".png");
-                Verify(bitmap.GetPixel(r,r-h-12).R < 70 && bitmap.GetPixel(r,r-h*4/5).R < 110, "dark shortcut ring and hub");
+                Verify(bitmap.GetPixel(r,r+h+12).R < 70 && bitmap.GetPixel(r,r-h*4/5).R < 110, "dark shortcut canvas and hub");
                 var rect = w.CenterIcon;
                 for (int i=0;i<4;i++)
                 {
@@ -109,9 +140,20 @@ internal static partial class Checks
                 var spot = new Point(r,r-h-(int)(24*w.Scale));
                 WheelPainter.Draw(g,w,entries,0,false);
                 Color blue = bitmap.GetPixel(spot.X,spot.Y);
-                WheelPainter.Draw(g,w,entries,0,false,0,true);
+                WheelPainter.Draw(g,w,entries,0,false,0,WheelTheme.Dark);
                 Color purple = bitmap.GetPixel(spot.X,spot.Y);
                 Verify(blue.B > blue.R + 110 && purple.R > blue.R + 40 && purple.B > purple.R + 55, "different hover colors");
+                int top = (int)(cards.Card(0).Top + 6*w.Scale);
+                foreach (var theme in new[]{WheelTheme.Light,WheelTheme.Dark})
+                {
+                    WheelPainter.Draw(g,cards,entries,-1,false,0,theme);
+                    int gapY = r - h - (int)(8*w.Scale);
+                    Color gap = bitmap.GetPixel(r,gapY);
+                    Verify(bitmap.GetPixel(r,top) == theme.Card, "shortcut card color");
+                    WheelPainter.Draw(g,cards,entries,0,false,0,theme);
+                    Color hot = bitmap.GetPixel(r,top);
+                    Verify(hot.B > hot.R+65 && hot != theme.Card && gap == bitmap.GetPixel(r,gapY), "highlight only within card");
+                }
             }
             foreach(var item in entries) item.Dispose();
         }

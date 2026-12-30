@@ -25,8 +25,12 @@ namespace WindowWheel
         internal readonly float Scale, Radius, Hub, Split;
         internal readonly Rectangle Bounds;
         internal bool DoubleRing { get { return Count > InnerCount; } }
+        private readonly RectangleF[] cards;
+        internal bool UseCards { get { return cards != null; } }
+        internal const float CornerRatio = .17f;
 
-        internal WheelLayout(int total, int page, Point origin, Rectangle workArea, float dpi, RingOptions rings = null)
+        internal WheelLayout(int total, int page, Point origin, Rectangle workArea, float dpi, RingOptions rings = null,
+            bool useCards = false)
         {
             if (rings == null) rings = new RingOptions();
             Total = total;
@@ -47,6 +51,45 @@ namespace WindowWheel
             int x = Math.Max(workArea.Left, Math.Min(workArea.Right - Diameter, origin.X - Diameter / 2));
             int y = Math.Max(workArea.Top, Math.Min(workArea.Bottom - Diameter, origin.Y - Diameter / 2));
             Bounds = new Rectangle(x, y, Diameter, Diameter);
+            if (useCards)
+            {
+                cards = new RectangleF[Count];
+                PlaceCards(0, InnerCount, Hub, Split);
+                if (DoubleRing) PlaceCards(InnerCount, Count - InnerCount, Split, Radius);
+            }
+        }
+
+        private void PlaceCards(int firstSlot, int count, float inner, float outer)
+        {
+            if (count == 0) return;
+            float mid = (inner + outer) * .5f;
+            // A rounded square fits inside a disk of diameter ~1.274 times
+            // its side. Limit this disk by ring thickness and neighbor spacing.
+            float space = outer - inner - 13 * Scale;
+            if (count > 1)
+                space = Math.Min(space, 2 * mid * (float)Math.Sin(Math.PI / count) - 6 * Scale);
+            float side = Math.Min(96 * Scale, space / 1.28f);
+            for (int i = 0; i < count; ++i)
+            {
+                PointF center = Polar(mid, i * 360.0 / count - 90);
+                cards[firstSlot + i] = new RectangleF(center.X - side/2, center.Y - side/2, side, side);
+            }
+        }
+
+        internal RectangleF Card(int index) { return cards[index - First]; }
+
+        private int CardAt(Point point)
+        {
+            for (int slot = 0; slot < cards.Length; slot++)
+            {
+                RectangleF box = cards[slot];
+                if (!box.Contains(point.X, point.Y)) continue;
+                float radius = box.Width * CornerRatio;
+                float x = Math.Max(0, radius - Math.Min(point.X - box.Left, box.Right - point.X));
+                float y = Math.Max(0, radius - Math.Min(point.Y - box.Top, box.Bottom - point.Y));
+                if (x*x + y*y <= radius*radius) return First + slot;
+            }
+            return -1;
         }
 
         internal bool Contains(Point p)
@@ -88,6 +131,7 @@ namespace WindowWheel
 
         internal int Hit(Point p)
         {
+            if (UseCards) return CardAt(p);
             double x = p.X - Radius, y = p.Y - Radius;
             double r = Math.Sqrt(x * x + y * y);
             if (Count == 0 || r < Hub || r >= Radius) return -1;
