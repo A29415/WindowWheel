@@ -88,7 +88,7 @@ namespace WindowWheel
             return String.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         }
 
-        internal static Result TryRestore(string file, Action dismiss = null, Func<uint, bool> openWeChat = null)
+        internal static Result TryRestore(string file, Action dismiss = null, Func<uint, bool> openTray = null)
         {
             string target = Target(file);
             Client client = Identify(target);
@@ -118,25 +118,40 @@ namespace WindowWheel
             if (best == IntPtr.Zero || Native.GetWindowThreadProcessId(best, out owner) == 0 ||
                 !ids.Contains(owner) || !SamePath(ImagePath((int)owner), target) || Native.IsHungAppWindow(best))
                 return Result.Unavailable;
-            if (client == Client.WeChat && !Native.IsWindowVisible(best))
+            if (!Native.IsWindowVisible(best) && (client == Client.WeChat || client == Client.QQ))
             {
                 var cls = new StringBuilder(128);
                 Native.GetClassName(best, cls, cls.Capacity);
-                if (cls.ToString() != "WeChatMainWndForPC")
+                bool needsTray = client == Client.QQ ? cls.ToString() == "Chrome_WidgetWin_1" :
+                    cls.ToString() != "WeChatMainWndForPC";
+                if (needsTray)
                 {
-                    // Weixin 4 keeps its own input state while in the tray. SW_SHOW
-                    // alone can expose the window without resuming its controls.
+                    // SW_SHOW can expose the frame without resuming the client's controls.
                     if (dismiss != null) dismiss();
-                    if (!(openWeChat ?? WeChatTray.TryInvoke)(owner)) return Result.Unavailable;
-                    for (int i = 0; i < 40 && (!Native.IsWindowVisible(best) || Native.IsIconic(best)); i++)
-                        Thread.Sleep(15);
-                    uint currentOwner;
-                    if (Native.GetWindowThreadProcessId(best, out currentOwner) == 0 || currentOwner != owner ||
-                        !Native.IsWindowVisible(best) || Native.IsIconic(best)) return Result.Unavailable;
-                    return Focus(best);
+                    bool invoked = openTray != null ? openTray(owner) : MessengerTray.TryInvoke(client, owner);
+                    return invoked ? FocusFromTray(client, owner, best) : Result.Unavailable;
                 }
             }
             return Restore(best);
+        }
+
+        private static Result FocusFromTray(Client client, uint owner, IntPtr window)
+        {
+            var process = new HashSet<uint> { owner };
+            for (int i = 0; i <= 40; i++)
+            {
+                if (i > 0) Thread.Sleep(15);
+                // QQ preloads several windows with identical titles. Follow the
+                // window the client actually showed rather than forcing one open.
+                if (client == Client.QQ && !Native.IsWindowVisible(window) && i % 4 == 0)
+                    window = FindMainWindow(client, process);
+                if (window == IntPtr.Zero || !Native.IsWindowVisible(window) || Native.IsIconic(window)) continue;
+                uint pid;
+                if (Native.GetWindowThreadProcessId(window, out pid) == 0 || pid != owner ||
+                    Native.IsHungAppWindow(window)) return Result.Unavailable;
+                return Focus(window);
+            }
+            return Result.Unavailable;
         }
 
         internal static IntPtr FindMainWindow(Client client, HashSet<uint> ids)

@@ -36,6 +36,8 @@ internal static class TrayWindowFixture
             return File.Exists(started) ? 0 : 1;
         }
 
+        if (args[0].StartsWith("qq-"))
+            return QqWindowFixture.Run(Path.Combine(dir, "QQ.lnk"), args[0] == "qq-missing");
         string path = args[0] == "link" ? Path.Combine(dir, "Sample.lnk") : Application.ExecutablePath;
         var shortcut = new AppShortcut(path, "renamed shortcut");
         bool dismissed = false;

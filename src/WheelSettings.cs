@@ -27,10 +27,10 @@ namespace WindowWheel
             Name = String.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(FilePath) : name.Trim();
         }
 
-        internal bool Launch(Action dismiss = null, Action<string> warning = null, Func<uint, bool> openWeChat = null)
+        internal bool Launch(Action dismiss = null, Action<string> warning = null, Func<uint, bool> openTray = null)
         {
             if (!File.Exists(FilePath)) return false;
-            var existing = MessengerWindows.TryRestore(FilePath, dismiss, openWeChat);
+            var existing = MessengerWindows.TryRestore(FilePath, dismiss, openTray);
             if (existing == MessengerWindows.Result.Restored) return true;
             if (existing == MessengerWindows.Result.Background)
             {

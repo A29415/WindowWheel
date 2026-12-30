@@ -17,10 +17,16 @@ internal static partial class Checks
         Verify(MessengerWindows.Identify("WeChatAppEx.exe") == MessengerWindows.Client.Other &&
                MessengerWindows.Identify("浏览器.exe") == MessengerWindows.Client.Other, "ignore helpers and other programs");
         var wx = MessengerWindows.Client.WeChat;
-        Verify(WeChatTray.IsIconName("微信") && WeChatTray.IsIconName("WeChat (2)") &&
-            WeChatTray.IsIconName("Weixin") && WeChatTray.IsIconName("微信（3）"), "WeChat tray names");
-        Verify(!WeChatTray.IsIconName("企业微信") && !WeChatTray.IsIconName("微信开发者工具") && !WeChatTray.IsIconName("WeChat Work") &&
-            !WeChatTray.IsIconName("显示隐藏的图标") && !WeChatTray.IsIconName(null), "reject unrelated tray buttons");
+        Verify(MessengerTray.IsIconName(wx, "微信") && MessengerTray.IsIconName(wx, "WeChat (2)") &&
+            MessengerTray.IsIconName(wx, "Weixin") && MessengerTray.IsIconName(wx, "微信（3）"), "WeChat tray names");
+        Verify(!MessengerTray.IsIconName(wx, "企业微信") && !MessengerTray.IsIconName(wx, "微信开发者工具") &&
+            !MessengerTray.IsIconName(wx, "WeChat Work") && !MessengerTray.IsIconName(wx, "显示隐藏的图标") &&
+            !MessengerTray.IsIconName(wx, null), "reject unrelated tray buttons");
+        var qq = MessengerWindows.Client.QQ;
+        Verify(MessengerTray.IsIconName(qq, "QQ: example") && MessengerTray.IsIconName(qq, "QQ") &&
+            MessengerTray.IsIconName(qq, "腾讯QQ（1）"), "QQ tray names");
+        Verify(!MessengerTray.IsIconName(qq, "QQ音乐") && !MessengerTray.IsIconName(qq, "QQ浏览器") &&
+            !MessengerTray.IsIconName(qq, "微信") && !MessengerTray.IsIconName(wx, "QQ"), "match only the requested client");
         Verify(MessengerWindows.Rank(wx,"Qt51514QWindowIcon","微信",859,616,0x40000,false)>0, "Weixin tray window");
         Verify(MessengerWindows.Rank(wx,"WeChatMainWndForPC","",160,28,0,true)>0, "classic WeChat");
         Verify(MessengerWindows.Rank(wx,"Qt51514QWindowIcon","Weixin",176,199,0x40000,false)==0 &&
@@ -111,8 +117,17 @@ internal static partial class Checks
             form.Apply += value => saved = value;
             form.ShowInTaskbar = false;
             form.Opacity = 0;
-            form.Show();
+            form.ShowFromTray();
             Pump(50);
+            Verify(form.Visible && Native.IsWindowVisible(form.Handle), "first settings click shows a native window");
+            var version = SettingControl<Label>(form, "当前版本");
+            Verify(version.Visible && version.Text == "v" + typeof(SettingsForm).Assembly.GetName().Version.ToString(3),
+                "settings version comes from the application assembly");
+            form.WindowState = FormWindowState.Minimized;
+            form.ShowFromTray();
+            Pump(50);
+            Verify(form.WindowState == FormWindowState.Normal && Native.IsWindowVisible(form.Handle),
+                "restoring existing settings after minimizing");
             SettingControl<RadioButton>(form,"自定义快捷方式").Checked = true;
             Verify(!((Button)form.AcceptButton).Enabled, "empty manual list cannot be applied");
             string exe = Path.GetFullPath("WindowWheel.exe");

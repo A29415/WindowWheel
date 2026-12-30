@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("窗口轮盘")]
 [assembly: AssemblyProduct("WindowWheel")]
-[assembly: AssemblyVersion("1.3.3.0")]
+[assembly: AssemblyVersion("1.3.4.0")]
 [assembly: InternalsVisibleTo("Checks")]
 
 namespace WindowWheel
@@ -43,7 +43,7 @@ namespace WindowWheel
                 Action open = delegate { wheel.OpenAt(Cursor.Position); };
                 menu.Items.Add("打开轮盘    Ctrl + 鼠标右键", null, delegate { wheel.BeginInvoke(open); });
                 SettingsForm settings = null;
-                menu.Items.Add("设置…", null, delegate {
+                Action openSettings = delegate {
                     wheel.Cancel();
                     if (settings == null || settings.IsDisposed)
                     {
@@ -53,14 +53,11 @@ namespace WindowWheel
                             wheel.Cancel();
                             wheel.Settings = next;
                         };
-                        settings.Show();
                     }
-                    else
-                    {
-                        settings.WindowState = FormWindowState.Normal;
-                        settings.Activate();
-                    }
-                });
+                    settings.ShowFromTray();
+                };
+                // Let the popup release its capture and finish closing first.
+                menu.Items.Add("设置…", null, delegate { wheel.BeginInvoke(openSettings); });
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add("退出窗口轮盘", null, delegate { wheel.Cancel(); Application.ExitThread(); });
                 tray.Icon = icon;

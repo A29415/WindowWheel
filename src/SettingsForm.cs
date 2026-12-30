@@ -54,7 +54,9 @@ namespace WindowWheel
             var header = Place(this, new Surface { BackColor = Color.White }, 0, 0, 764, 64);
             var logo = Place(header, new Surface(), 22, 14, 36, 36);
             logo.Paint += (s, e) => WheelLogo.Draw(e.Graphics, logo.ClientRectangle);
-            TextAt(header, "轮盘设置", 69, 13, 188, 38, true);
+            TextAt(header, "轮盘设置", 69, 13, 78, 38, true);
+            string version = typeof(SettingsForm).Assembly.GetName().Version.ToString(3);
+            TextAt(header, "v" + version, 150, 15, 170, 36).AccessibleName = "当前版本";
             TextAt(header, "Ctrl + 鼠标右键   打开轮盘", 454, 14, 287, 36).TextAlign = ContentAlignment.MiddleRight;
 
             var left = Place(this, new Surface { BackColor = Color.White }, 18, 80, 401, 390);
@@ -138,6 +140,18 @@ namespace WindowWheel
             outer.ValueChanged += delegate { UpdatePage(SelectedPage()); };
             ResumeLayout(true);
             RefreshItems(0);
+        }
+
+        internal void ShowFromTray()
+        {
+            if (!Visible) Show();
+            // A hidden startup can override the first ShowWindow request. Apply
+            // the normal state after creation, even on the first menu click.
+            WindowState = FormWindowState.Normal;
+            BringToFront();
+            Activate();
+            if (Native.GetForegroundWindow() != Handle && Enabled)
+                Native.SetForegroundWindow(Handle);
         }
 
         protected override void OnLoad(EventArgs e)
