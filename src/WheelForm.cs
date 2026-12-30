@@ -261,12 +261,19 @@ namespace WindowWheel
         }
         internal void Cancel() { Finish(null); }
 
+        private void HideWheel()
+        {
+            frame.Hide();
+            Hide();
+        }
+
         private void Finish(WindowEntry target)
         {
             if (closing || layout == null) return;
             StopTrackingControl();
             closing = true;
             AppShortcut shortcut = target == null ? null : target.Shortcut;
+            string warning = null;
             bool success;
             try
             {
@@ -274,16 +281,16 @@ namespace WindowWheel
                 Capture = false;
                 preview.Dispose();
                 // Foreground permission belongs to the clicked window until we hide it.
-                success = target == null || shortcut != null || target.Activate();
-                frame.Hide();
-                Hide();
+                success = shortcut != null ? shortcut.Launch(HideWheel, message => warning = message) :
+                    target == null || target.Activate();
+                if (Visible) HideWheel();
                 ClearPage();
             }
             finally { closing = false; }
-            // Shell launch may show a dialog. Release mouse capture and hide the wheel first.
-            if (shortcut != null && !shortcut.Launch() && Report != null)
-                Report("无法打开「" + shortcut.Name + "」。请在设置中检查快捷方式是否有效。");
-            if (!success && Report != null) Report("目标窗口已关闭，或 Windows 未允许将它切到前台。");
+            if (!success && warning == null)
+                warning = shortcut != null ? "无法打开「" + shortcut.Name + "」。请在设置中检查快捷方式是否有效。"
+                    : "目标窗口已关闭，或 Windows 未允许将它切到前台。";
+            if (warning != null && Report != null) Report(warning);
         }
 
         private void ClearPage()

@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("窗口轮盘")]
 [assembly: AssemblyProduct("WindowWheel")]
-[assembly: AssemblyVersion("1.3.1.0")]
+[assembly: AssemblyVersion("1.3.2.0")]
 [assembly: InternalsVisibleTo("Checks")]
 
 namespace WindowWheel

@@ -27,10 +27,25 @@ namespace WindowWheel
             Name = String.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(FilePath) : name.Trim();
         }
 
-        // Leave the link intact so Windows applies its own arguments and working directory.
-        internal bool Launch()
+        internal bool Launch(Action beforeStart = null, Action<string> warning = null)
         {
             if (!File.Exists(FilePath)) return false;
+            var existing = MessengerWindows.TryRestore(FilePath);
+            if (existing == MessengerWindows.Result.Restored) return true;
+            if (existing == MessengerWindows.Result.Background)
+            {
+                if (warning != null) warning("「" + Name + "」窗口已显示，请在任务栏中切换到它。");
+                return true;
+            }
+            if (existing == MessengerWindows.Result.Unavailable)
+            {
+                if (warning != null) warning("「" + Name + "」已在运行，暂时无法唤回主窗口。请从系统托盘打开。");
+                return false;
+            }
+
+            // Only use the original shell link when launching. Keep its arguments
+            // and working directory, and dismiss the wheel before any shell dialogs.
+            if (beforeStart != null) beforeStart();
             var info = new ProcessStartInfo(FilePath) { UseShellExecute = true };
             if (FilePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 info.WorkingDirectory = Path.GetDirectoryName(FilePath);

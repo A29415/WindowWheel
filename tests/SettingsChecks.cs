@@ -10,6 +10,23 @@ internal static partial class Checks
 {
     static void SettingsChecks()
     {
+        Verify(MessengerWindows.Identify(@"C:\A\Weixin.exe") == MessengerWindows.Client.WeChat &&
+               MessengerWindows.Identify(@"C:\A\WECHAT.EXE") == MessengerWindows.Client.WeChat &&
+               MessengerWindows.Identify(@"C:\B\qq.exe") == MessengerWindows.Client.QQ &&
+               MessengerWindows.Identify(@"C:\C\WXWork.exe") == MessengerWindows.Client.WeCom, "known messenger targets");
+        Verify(MessengerWindows.Identify("WeChatAppEx.exe") == MessengerWindows.Client.Other &&
+               MessengerWindows.Identify("浏览器.exe") == MessengerWindows.Client.Other, "ignore helpers and other programs");
+        var wx = MessengerWindows.Client.WeChat;
+        Verify(MessengerWindows.Rank(wx,"Qt51514QWindowIcon","微信",859,616,0x40000,false)>0, "Weixin tray window");
+        Verify(MessengerWindows.Rank(wx,"WeChatMainWndForPC","",160,28,0,true)>0, "classic WeChat");
+        Verify(MessengerWindows.Rank(wx,"Qt51514QWindowIcon","Weixin",176,199,0x40000,false)==0 &&
+               MessengerWindows.Rank(wx,"WeChatLoginWndForPC","微信",600,800,0x40000,false)==0 &&
+               MessengerWindows.Rank(wx,"Qt51514WxTrayIconMessageWindowClass","",1440,759,0,false)==0, "skip login and helper windows");
+        Verify(MessengerWindows.Rank(MessengerWindows.Client.WeCom,"WeWorkWindow","企业微信",1126,760,0,false)>0 &&
+               MessengerWindows.Rank(MessengerWindows.Client.WeCom,"BrowserWindow","",600,720,0,false)==0, "WeCom main window only");
+        Verify(MessengerWindows.Rank(MessengerWindows.Client.QQ,"Chrome_WidgetWin_1","QQ",953,614,0,false)>0 &&
+               MessengerWindows.Rank(MessengerWindows.Client.QQ,"Chrome_WidgetWin_1","QQ",72,59,0,false)==0 &&
+               MessengerWindows.Rank(MessengerWindows.Client.QQ,"Chrome_WidgetWin_1","QQ",160,28,0,true)>0, "QQ normal, auxiliary and minimized");
         var area = new Rectangle(-1400, 0, 1400, 720);
         var sample = new WheelLayout(9, 0, Point.Empty, area, 96, new RingOptions(6,10));
         Verify(sample.InnerCount == 6 && sample.Count - sample.InnerCount == 3, "fill 6 before entering outer ring");

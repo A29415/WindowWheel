@@ -1,0 +1,24 @@
+$ErrorActionPreference = 'Stop'
+Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+try {
+    $cs = "$env:SystemRoot\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+    $dir = (New-Item -ItemType Directory -Path ("build\tray-test-" + [Guid]::NewGuid().ToString('N'))).FullName
+    # Prefer a name with no existing clients, even in a restricted test session.
+    $name = if (Get-Process -Name Weixin -ErrorAction SilentlyContinue) { 'WeChat.exe' } else { 'Weixin.exe' }
+    $exe = Join-Path $dir $name
+    & $cs /nologo /warnaserror+ /codepage:65001 /target:exe /main:TrayWindowFixture "/out:$exe" tests\fixtures\TrayWindowFixture.cs (Get-ChildItem src\*.cs).FullName
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot build the tray fixture' }
+
+    $shell = New-Object -ComObject WScript.Shell
+    $link = $shell.CreateShortcut((Join-Path $dir 'Sample.lnk'))
+    $link.TargetPath = $exe
+    $link.WorkingDirectory = $dir
+    $link.Save()
+    foreach ($test in 'direct', 'link', 'missing', 'first') {
+        & $exe $test
+        if ($LASTEXITCODE -ne 0) { throw "Failed tray fixture $test ($LASTEXITCODE)" }
+        Write-Host "Passed tray fixture $test"
+    }
+} finally {
+    Pop-Location
+}
