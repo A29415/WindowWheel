@@ -27,10 +27,10 @@ namespace WindowWheel
             Name = String.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(FilePath) : name.Trim();
         }
 
-        internal bool Launch(Action beforeStart = null, Action<string> warning = null)
+        internal bool Launch(Action dismiss = null, Action<string> warning = null, Func<uint, bool> openWeChat = null)
         {
             if (!File.Exists(FilePath)) return false;
-            var existing = MessengerWindows.TryRestore(FilePath);
+            var existing = MessengerWindows.TryRestore(FilePath, dismiss, openWeChat);
             if (existing == MessengerWindows.Result.Restored) return true;
             if (existing == MessengerWindows.Result.Background)
             {
@@ -45,7 +45,7 @@ namespace WindowWheel
 
             // Only use the original shell link when launching. Keep its arguments
             // and working directory, and dismiss the wheel before any shell dialogs.
-            if (beforeStart != null) beforeStart();
+            if (dismiss != null) dismiss();
             var info = new ProcessStartInfo(FilePath) { UseShellExecute = true };
             if (FilePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 info.WorkingDirectory = Path.GetDirectoryName(FilePath);

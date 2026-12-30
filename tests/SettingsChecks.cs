@@ -17,6 +17,10 @@ internal static partial class Checks
         Verify(MessengerWindows.Identify("WeChatAppEx.exe") == MessengerWindows.Client.Other &&
                MessengerWindows.Identify("浏览器.exe") == MessengerWindows.Client.Other, "ignore helpers and other programs");
         var wx = MessengerWindows.Client.WeChat;
+        Verify(WeChatTray.IsIconName("微信") && WeChatTray.IsIconName("WeChat (2)") &&
+            WeChatTray.IsIconName("Weixin") && WeChatTray.IsIconName("微信（3）"), "WeChat tray names");
+        Verify(!WeChatTray.IsIconName("企业微信") && !WeChatTray.IsIconName("微信开发者工具") && !WeChatTray.IsIconName("WeChat Work") &&
+            !WeChatTray.IsIconName("显示隐藏的图标") && !WeChatTray.IsIconName(null), "reject unrelated tray buttons");
         Verify(MessengerWindows.Rank(wx,"Qt51514QWindowIcon","微信",859,616,0x40000,false)>0, "Weixin tray window");
         Verify(MessengerWindows.Rank(wx,"WeChatMainWndForPC","",160,28,0,true)>0, "classic WeChat");
         Verify(MessengerWindows.Rank(wx,"Qt51514QWindowIcon","Weixin",176,199,0x40000,false)==0 &&

@@ -6,7 +6,8 @@ try {
     # Prefer a name with no existing clients, even in a restricted test session.
     $name = if (Get-Process -Name Weixin -ErrorAction SilentlyContinue) { 'WeChat.exe' } else { 'Weixin.exe' }
     $exe = Join-Path $dir $name
-    & $cs /nologo /warnaserror+ /codepage:65001 /target:exe /main:TrayWindowFixture "/out:$exe" tests\fixtures\TrayWindowFixture.cs (Get-ChildItem src\*.cs).FullName
+    $wpf = Join-Path (Split-Path -Parent $cs) 'WPF'
+    & $cs /nologo /warnaserror+ /codepage:65001 /target:exe /main:TrayWindowFixture "/out:$exe" /r:$wpf\WindowsBase.dll /r:$wpf\UIAutomationClient.dll /r:$wpf\UIAutomationTypes.dll tests\fixtures\TrayWindowFixture.cs (Get-ChildItem src\*.cs).FullName
     if ($LASTEXITCODE -ne 0) { throw 'Cannot build the tray fixture' }
 
     $shell = New-Object -ComObject WScript.Shell
@@ -14,7 +15,7 @@ try {
     $link.TargetPath = $exe
     $link.WorkingDirectory = $dir
     $link.Save()
-    foreach ($test in 'direct', 'link', 'missing', 'first') {
+    foreach ($test in 'direct', 'link', 'missing', 'first', 'delayed', 'unavailable', 'visible') {
         & $exe $test
         if ($LASTEXITCODE -ne 0) { throw "Failed tray fixture $test ($LASTEXITCODE)" }
         Write-Host "Passed tray fixture $test"

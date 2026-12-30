@@ -88,7 +88,7 @@ namespace WindowWheel
             return String.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         }
 
-        internal static Result TryRestore(string file)
+        internal static Result TryRestore(string file, Action dismiss = null, Func<uint, bool> openWeChat = null)
         {
             string target = Target(file);
             Client client = Identify(target);
@@ -118,6 +118,24 @@ namespace WindowWheel
             if (best == IntPtr.Zero || Native.GetWindowThreadProcessId(best, out owner) == 0 ||
                 !ids.Contains(owner) || !SamePath(ImagePath((int)owner), target) || Native.IsHungAppWindow(best))
                 return Result.Unavailable;
+            if (client == Client.WeChat && !Native.IsWindowVisible(best))
+            {
+                var cls = new StringBuilder(128);
+                Native.GetClassName(best, cls, cls.Capacity);
+                if (cls.ToString() != "WeChatMainWndForPC")
+                {
+                    // Weixin 4 keeps its own input state while in the tray. SW_SHOW
+                    // alone can expose the window without resuming its controls.
+                    if (dismiss != null) dismiss();
+                    if (!(openWeChat ?? WeChatTray.TryInvoke)(owner)) return Result.Unavailable;
+                    for (int i = 0; i < 40 && (!Native.IsWindowVisible(best) || Native.IsIconic(best)); i++)
+                        Thread.Sleep(15);
+                    uint currentOwner;
+                    if (Native.GetWindowThreadProcessId(best, out currentOwner) == 0 || currentOwner != owner ||
+                        !Native.IsWindowVisible(best) || Native.IsIconic(best)) return Result.Unavailable;
+                    return Focus(best);
+                }
+            }
             return Restore(best);
         }
 
@@ -187,10 +205,17 @@ namespace WindowWheel
             for (int i = 0; i < 12 && (!Native.IsWindowVisible(window) || Native.IsIconic(window)); i++)
                 Thread.Sleep(8);
             if (!Native.IsWindowVisible(window) || Native.IsIconic(window)) return Result.Unavailable;
+            return Focus(window);
+        }
+
+        private static Result Focus(IntPtr window)
+        {
             if (!Native.IsWindowEnabled(window))
             {
                 IntPtr dialog = Native.GetLastActivePopup(window);
-                if (Native.IsWindowVisible(dialog)) window = dialog;
+                if (dialog == window || !Native.IsWindowVisible(dialog) || !Native.IsWindowEnabled(dialog))
+                    return Result.Unavailable;
+                window = dialog;
             }
             return Native.GetForegroundWindow() == window || Native.SetForegroundWindow(window)
                 ? Result.Restored : Result.Background;
